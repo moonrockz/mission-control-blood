@@ -44,18 +44,37 @@ priv fn render(reports: Vec<Report>) -> str {
     out
 }
 
-priv fn run(args: [str]) -> str needs { std.sys.Fs } fails { Problem } {
+priv struct Compare { left: str, right: str }
+
+priv fn validate_compare(root: str, request: Compare) -> Option<moon_lander.Rejected> {
+    if root.trim().is_empty() || request.left.trim().is_empty() || request.right.trim().is_empty() {
+        return .Some(moon_lander.Rejected { reason: "Expected a nonblank workspace and two nonblank labels or IRIs." })
+    }
+    if root == "--json" || request.left == "--json" || request.right == "--json" {
+        return .Some(moon_lander.Rejected { reason: "Place --json after the workspace and both labels or IRIs." })
+    }
+    .None
+}
+
+priv fn dispatch(root: str, request: Compare) -> Vec<Report> needs { std.sys.Fs } fails { moon_lander.Rejected, Problem } {
+    let policy: moon_lander.Middleware<str, Compare, Vec<Report>> = .{ before: .Some(validate_compare) }
+    moon_lander.send(root, request, [policy]) { workspace, query =>
+        let graph = load_workspace(workspace)?
+        compare(graph, query.left, query.right)?
+    }?
+}
+
+priv fn run(args: [str]) -> str needs { std.sys.Fs } fails { moon_lander.Rejected, Problem } {
     if args.is_empty() || (args.len() == 1 && (args[0] == "--help" || args[0] == "-h")) { return HELP }
     let json = args.len() == 5 && args[4] == "--json"
-    if args[0] != "compare" || (args.len() != 4 && !json) { fail Problem { message: HELP } }
-    let graph = load_workspace(args[1])?
-    let reports = compare(graph, args[2], args[3])?
+    if args[0] != "compare" || (args.len() != 4 && !json) { fail moon_lander.Rejected { reason: HELP } }
+    let reports = dispatch(args[1], Compare { left: args[2].clone(), right: args[3].clone() })?
     if json { "${std.json.encode(reports)}\n" } else { render(reports) }
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let output = run(std.os.args()) catch {
-        Problem { message } => {
+        moon_lander.Rejected { reason: message } | Problem { message } => {
             std.sys.Stdio.eprintln("mission_control: $message")
             return 1
         },

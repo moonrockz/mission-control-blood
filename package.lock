@@ -1,0 +1,12 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "moon_lander"
+      url: "https://github.com/moonrockz/moon-lander-blood.git"
+      version: "0.1.0"
+      commit: "85a832da5d509cd0ea3e7b2917de5610ac02c0d0"
+      hash: "blake3:d1b53c81d46bfc297cca032e5cd8e2b50b9558894e758fef4039a9e77cf10588"
+      path: "pkg/moon_lander"
+    }
+  ]
+}

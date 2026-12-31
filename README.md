@@ -26,10 +26,12 @@ mise x github:anomalyco/blood@0.0.28 -- blood run -- compare examples/harbor-des
 mise x github:anomalyco/blood@0.0.28 -- blood run -- compare examples/harbor-desk Bot 'Human agent'
 ```
 
-The first run may download Blood. If you have [Blood](https://github.com/anomalyco/blood)
-0.0.28 on your path, start each command at `blood run`.
-The [package](package.blood) pins the compiler. There are no external packages,
-services or sibling checkouts to set up.
+The first run needs Git and network access to fetch
+[Moon-Lander Blood](https://github.com/moonrockz/moon-lander-blood).
+Mise also downloads [Blood](https://github.com/anomalyco/blood) if needed.
+If Blood 0.0.28 is on your path, start each command at `blood run`.
+No sibling checkout or running service is required. Once built, the CLI
+runs offline.
 
 The first comparison shows why both teams care about the pilot.
 
@@ -94,12 +96,29 @@ as templates.
   optional language tags. It has no general RDF validation, inference,
   escaped strings, blank nodes, collections or typed literals.
 
+## How a comparison runs
+
+The [CLI](main.blood) sends a typed `Compare` request through
+[Moon-Lander’s mediator](https://github.com/moonrockz/moon-lander-blood/blob/85a832da5d509cd0ea3e7b2917de5610ac02c0d0/pkg/moon_lander/mediator.blood).
+Its validation step rejects blank operands and reserves `--json` for the
+final flag position. For example, `compare missing Bot --json` reports the
+misplaced flag before trying to open `missing`.
+
+For accepted requests, Mission Control reads the workspace and
+[traces both paths](impact.blood). The CLI renders the reports as text or
+JSON. A rejected request or failed comparison exits with status 1 and
+writes a diagnostic to stderr, leaving stdout empty.
+
 ## Check the implementation
 
+With Blood 0.0.28 on your path, run `blood pkg fetch` once if you skipped
+the examples. The [manifest](package.blood) pins Moon-Lander to a Git
+revision and the [lock file](package.lock) records its content hash.
+
 ```sh
-blood check --offline
+blood --frozen check --offline
 blood lint --dead
-BLOOD_NO_VERDICT_CACHE=1 blood test --offline
+BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --offline
 ```
 
 The last command reruns the tests even if only a fixture changed.
