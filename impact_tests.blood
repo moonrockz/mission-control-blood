@@ -61,20 +61,53 @@ test "redirecting the promise to first reply makes it reachable from the bot" {
     }
 }
 
-test "a missing workspace exits unsuccessfully with only a diagnostic" {
-    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture } {
-        for arg in ["compare", "absent", "Bot", "Human agent", "--json"] {
-            std.sys.Env.Test.push_arg(arg)
+test "blank operands are rejected before a workspace can be opened" {
+    provide { std.sys.MemFs } {
+        for args in [
+            ["compare", "", "Bot", "Human agent"],
+            ["compare", "absent", "  ", "Human agent"],
+            ["compare", "absent", "Bot", "\t"],
+        ] {
+            let reason = run(args) catch {
+                moon_lander.Rejected { reason } => reason,
+                _ => ?,
+            }
+            assert reason.contains("nonblank")
         }
-        assert main() == 1
-        assert std.sys.Stdio.Capture.stdout_text()? == ""
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("Cannot list absent/.mission-control/dictionary.")
     }
 }
 
-test "unknown terms fail instead of producing an empty impact" {
-    let graph = provide { std.sys.SystemFs } { load_workspace(EXAMPLE)? }
-    assert (try compare(graph, "Bot", "Nobody")).is_err()
+test "the CLI reports a misplaced flag before workspace errors and never writes partial JSON" {
+    let cases: Vec<(Vec<str>, str)> = [
+        (["compare", "absent", "Bot", "--json"], "Place --json after"),
+        (["compare", "absent", "Bot", "Human agent", "--json"], "Cannot list absent/.mission-control/dictionary."),
+    ]
+    for item in cases {
+        provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture } {
+            for arg in item.0 { std.sys.Env.Test.push_arg(arg) }
+            assert main() == 1
+            assert std.sys.Stdio.Capture.stdout_text()? == ""
+            assert std.sys.Stdio.Capture.stderr_text()?.contains(item.1)
+        }
+    }
+}
+
+test "help bypasses the comparison policy and workspace" {
+    provide { std.sys.MemFs } {
+        assert run([])? == HELP
+        assert run(["--help"])? == HELP
+        assert run(["-h"])? == HELP
+    }
+}
+
+test "an unknown term reaches the handler and remains a lookup failure" {
+    provide { std.sys.SystemFs } {
+        let message = run(["compare", EXAMPLE, "Bot", "Nobody", "--json"]) catch {
+            Problem { message } => message,
+            _ => ?,
+        }
+        assert message == "Unknown identifier or label 'Nobody'."
+    }
 }
 
 test "a truncated dependency names the source and line" {

@@ -4,4 +4,15 @@ Package {
     entry: "mission_control.main"
     caps: [.Env, .Fs, .Stdio]
     toolchain: "0.0.28"
+    deps: [
+        Dep {
+            name: "moon_lander"
+            source: .Git {
+                url: "https://github.com/moonrockz/moon-lander-blood.git"
+                rev: "85a832da5d509cd0ea3e7b2917de5610ac02c0d0"
+                path: "pkg/moon_lander"
+            }
+            caps: []
+        }
+    ]
 }
