@@ -1,0 +1,103 @@
+namespace mission_control
+
+priv struct Problem { message: str }
+
+priv struct Edge {
+    subject: str,
+    source: str,
+    line: u64,
+}
+
+priv struct Graph {
+    labels: Map<str, str> = Map.new(),
+    dependents: Map<str, Vec<Edge>> = Map.new(),
+}
+
+@derive(std.Json)
+priv struct Term { iri: str, label: str }
+
+@derive(std.Json)
+priv struct Step {
+    subject: Term,
+    source: str,
+    line: u64,
+}
+
+@derive(std.Json)
+priv struct Effect {
+    path: Vec<Step>,
+    shared: bool = false,
+}
+
+@derive(std.Json)
+priv struct Report {
+    root: Term,
+    effects: Vec<Effect> = Vec.new(),
+}
+
+priv fn term(graph: Graph, iri: str) -> Term {
+    Term { iri: iri.clone(), label: graph.labels.get(iri) ?? iri.clone() }
+}
+
+priv fn resolve(graph: Graph, query: str) -> Term fails { Problem } {
+    if graph.labels.contains(query) { return term(graph, query) }
+    let found: Option<str> = .None
+    for iri in graph.labels.keys_view() {
+        if (graph.labels.get(iri) ?? "") == query {
+            if found is .Some(first) {
+                fail Problem { message: "Ambiguous label '${query}'. Use a full IRI such as ${first} or ${iri}." }
+            }
+            found = .Some(iri.clone())
+        }
+    }
+    let .Some(id) = found else { fail Problem { message: "Unknown identifier or label '${query}'." } }
+    term(graph, id)
+}
+
+/// Traverse in reverse declaration direction. The first visit gives a shortest path,
+/// even if a later edge leads back to a term already in the queue.
+priv fn trace(graph: Graph, move root: Term) -> Report {
+    let seen: Set<str> = Set.new()
+    let _ = seen.insert(root.iri.clone())
+    let current = root.iri.clone()
+    let prefix: Vec<Step> = Vec.new()
+    // The output doubles as the breadth-first queue.
+    let report = Report { root }
+    let cursor = 0u64
+    loop {
+        if graph.dependents.get_view(current) is .Some(edges) {
+            for edge in edges {
+                if seen.insert(edge.subject.clone()) {
+                    let path = prefix.clone()
+                    path.push(Step { subject: term(graph, edge.subject), source: edge.source.clone(), line: edge.line })
+                    report.effects.push(Effect { path })
+                }
+            }
+        }
+        if cursor == report.effects.len() { break }
+        current = target(report.effects[cursor])
+        prefix = report.effects[cursor].path.clone()
+        cursor += 1
+    }
+    report
+}
+
+priv fn target(effect: Effect) -> str {
+    effect.path[effect.path.len() - 1].subject.iri.clone()
+}
+
+priv fn mark_shared(mut report: Report, other: Report) {
+    let ids: Set<str> = Set.new()
+    for effect in other.effects { let _ = ids.insert(target(effect)) }
+    for effect in mut report.effects { effect.shared = ids.contains(target(effect)) }
+}
+
+priv fn compare(graph: Graph, left: str, right: str) -> Vec<Report> fails { Problem } {
+    let a = resolve(graph, left)?
+    let b = resolve(graph, right)?
+    let first = trace(graph, a)
+    let second = trace(graph, b)
+    mark_shared(mut first, second)
+    mark_shared(mut second, first)
+    [first, second]
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "mission_control"
+    version: "0.1.0"
+    entry: "mission_control.main"
+    caps: [.Env, .Fs, .Stdio]
+    toolchain: "0.0.27"
+}

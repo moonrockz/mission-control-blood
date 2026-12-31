@@ -1,0 +1,65 @@
+namespace mission_control
+
+priv const HELP: str = "Usage: mission_control compare WORKSPACE LEFT RIGHT [--json]\n\nChoose exact labels or full IRIs. Each arrow leads to a dependent.\nExample: mission_control compare examples/harbor-desk Bot 'Human agent'\n"
+
+priv fn load_workspace(root: str) -> Graph needs { std.sys.Fs } fails { Problem } {
+    let graph = Graph {}
+    for folder in ["dictionary", "impact"] {
+        let dir = ".mission-control/$folder"
+        let path = std.path.join(root, dir)
+        let entries = std.sys.Fs.list(path) catch {
+            std.sys.IoError { .. } => fail Problem { message: "Cannot list $path." }
+        }
+        let files: Vec<str> = Vec.new()
+        for entry in entries {
+            if entry.kind == .File && entry.name.ends_with(".ttl") { files.push(entry.name.clone()) }
+        }
+        if files.is_empty() { fail Problem { message: "No .ttl files in $path." } }
+        files.sort()
+        for file in files {
+            let source = "$dir/$file"
+            let full = std.path.join(root, source)
+            let text = std.sys.Fs.read_text(full) catch {
+                std.sys.IoError { .. } => fail Problem { message: "Cannot read $full." },
+                std.Malformed { .. } => fail Problem { message: "Invalid UTF-8 in $full." },
+            }
+            parse(mut graph, source, text)?
+        }
+    }
+    graph
+}
+
+priv fn render(reports: Vec<Report>) -> str {
+    let out = "Each arrow points to a dependent. [shared] means both starting points reach it.\n"
+    for report in reports {
+        out.push("\n${report.root.label}\n")
+        if report.effects.is_empty() { out.push("  No declared dependents.\n") }
+        for effect in report.effects {
+            out.push("  ")
+            for step in effect.path { out.push(" -> ${step.subject.label}") }
+            if effect.shared { out.push("  [shared]") }
+            out.push("\n")
+        }
+    }
+    out
+}
+
+priv fn run(args: [str]) -> str needs { std.sys.Fs } fails { Problem } {
+    if args.is_empty() || (args.len() == 1 && (args[0] == "--help" || args[0] == "-h")) { return HELP }
+    let json = args.len() == 5 && args[4] == "--json"
+    if args[0] != "compare" || (args.len() != 4 && !json) { fail Problem { message: HELP } }
+    let graph = load_workspace(args[1])?
+    let reports = compare(graph, args[2], args[3])?
+    if json { "${std.json.encode(reports)}\n" } else { render(reports) }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let output = run(std.os.args()) catch {
+        Problem { message } => {
+            std.sys.Stdio.eprintln("mission_control: $message")
+            return 1
+        },
+    }
+    std.sys.Stdio.write_out(output) catch { std.sys.IoError { .. } => return 1 }
+    0
+}
