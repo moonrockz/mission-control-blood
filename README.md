@@ -22,12 +22,12 @@ From the repository root with [mise](https://mise.jdx.dev/) and a native
 build toolchain available, run the two comparisons.
 
 ```sh
-mise x github:anomalyco/blood@0.0.27 -- blood run -- compare examples/harbor-desk 'First reply time' 'First human reply time'
-mise x github:anomalyco/blood@0.0.27 -- blood run -- compare examples/harbor-desk Bot 'Human agent'
+mise x github:anomalyco/blood@0.0.28 -- blood run -- compare examples/harbor-desk 'First reply time' 'First human reply time'
+mise x github:anomalyco/blood@0.0.28 -- blood run -- compare examples/harbor-desk Bot 'Human agent'
 ```
 
 The first run may download Blood. If you have [Blood](https://github.com/anomalyco/blood)
-0.0.27 on your path, start each command at `blood run`.
+0.0.28 on your path, start each command at `blood run`.
 The [package](package.blood) pins the compiler. There are no external packages,
 services or sibling checkouts to set up.
 
