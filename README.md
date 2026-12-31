@@ -1,0 +1,101 @@
+# Mission Control in Blood
+
+**Which decisions would change if a bot counted as a person?**
+
+In the fictional Harbor Desk chat, a bot answered Jo in eight seconds.
+Sam answered after seven minutes. The first reply report looked fast,
+but Premium promised a reply from a person within five minutes.
+
+Mission Control follows the dependencies that connect those two measures
+to the report, the promise and the decision to continue the bot pilot.
+[Read Jo’s story and see where the inputs came from](examples/harbor-desk/README.md).
+
+## Try it locally
+
+From the repository root with [mise](https://mise.jdx.dev/) and a native
+build toolchain available, run the two comparisons.
+
+```sh
+mise x github:anomalyco/blood@0.0.27 -- blood run -- compare examples/harbor-desk 'First reply time' 'First human reply time'
+mise x github:anomalyco/blood@0.0.27 -- blood run -- compare examples/harbor-desk Bot 'Human agent'
+```
+
+The first run may download Blood. If you have [Blood](https://github.com/anomalyco/blood)
+0.0.27 on your path, start each command at `blood run`.
+The [package](package.blood) pins the compiler. There are no external packages,
+services or sibling checkouts to set up.
+
+The first comparison shows why both teams care about the pilot.
+
+```text
+First reply time
+   -> First reply report
+   -> First reply report -> Review the bot pilot  [shared]
+
+First human reply time
+   -> A person replies within five minutes on Premium
+   -> A person replies within five minutes on Premium -> Review the bot pilot  [shared]
+```
+
+In the second comparison, look for the Premium promise. Only **Human agent**
+reaches it. Both senders reach the report and the pilot review. Each arrow
+points from a prerequisite to something that depends on it. A `[shared]`
+marker applies to the last item on the line.
+
+The times come from the story. The CLI traces declared links. It cannot
+time a chat, check a real service promise or predict how a pilot will go.
+
+## Follow the evidence
+
+Use an exact label or a full IRI. Add `--json` to see the stable identifiers,
+workspace-relative source files and one-based lines behind each step.
+
+```sh
+blood build --offline --release -o ./mission_control
+./mission_control compare examples/harbor-desk 'https://moonrockz.github.io/examples/harbor-desk#Bot' 'Human agent' --json
+```
+
+The JSON array contains one report per starting term, in argument order.
+Each effect has a path from the root and a flag indicating whether the
+other root also reaches its endpoint. The CLI reports one shortest path
+per dependent. Ties follow file and declaration order. Cycles terminate.
+A missing path leaves the relationship unknown outside the supplied data.
+
+**Try changing one assumption.** Copy `examples/harbor-desk` to a scratch
+directory, including its hidden `.mission-control` folder. In
+[the impact file](examples/harbor-desk/.mission-control/impact/live-chat.ttl#L11),
+change the promise’s prerequisite from `hd:firstHumanReplyTime` to
+`hd:firstReplyTime`. Repeat the sender comparison on the copy. The bot
+now reaches the promise too. This is a hypothetical policy change.
+
+## Use your own inputs
+
+The CLI reads regular UTF-8 `.ttl` files directly inside
+`.mission-control/dictionary` and then `.mission-control/impact`, in filename
+order within each folder. Both folders need at least one such file.
+Use the [dictionary](examples/harbor-desk/.mission-control/dictionary/terms.ttl)
+and [dependencies](examples/harbor-desk/.mission-control/impact/live-chat.ttl)
+as templates.
+
+- Full IRIs identify terms. Labels support display and lookup. If multiple
+  terms have the same label, use the IRI. The last label read for a term wins.
+- Only `https://moonrockz.github.io/mission-control#depends-on` adds a link.
+  SKOS preferred labels and RDFS labels name resources. Other predicates
+  in the supported syntax have no effect on traversal.
+- The [reader](reader.blood) handles a small Turtle subset with file-local
+  `@prefix` declarations, simple prefixed names, absolute IRIs, `a`, comments,
+  comma and semicolon lists, and single-line double-quoted strings with
+  optional language tags. It has no general RDF validation, inference,
+  escaped strings, blank nodes, collections or typed literals.
+
+## Check the implementation
+
+```sh
+blood check --offline
+blood lint --dead
+BLOOD_NO_VERDICT_CACHE=1 blood test --offline
+```
+
+The last command reruns the tests even if only a fixture changed.
+See [local verification and Blood trade-offs](kb/evidence/harbor-desk.md)
+for the tested revision, native build and limitations of this 0.1.0 slice.
