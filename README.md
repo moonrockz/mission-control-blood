@@ -1,5 +1,11 @@
 # Mission Control in Blood
 
+<p align="center">
+  <a href="docs/assets/brand/README.md">
+    <img src="docs/assets/brand/mission-control-blood-badge.png" width="360" alt="Mission Control Blood — the pink Moonrockz bunny at a flight console bearing a crimson drop" />
+  </a>
+</p>
+
 **Which decisions would change if a bot counted as a person?**
 
 In the fictional Harbor Desk chat, a bot answered Jo in eight seconds.
