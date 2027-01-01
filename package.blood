@@ -3,7 +3,7 @@ Package {
     version: "0.1.0"
     entry: "mission_control.main"
     caps: [.Env, .Fs, .Stdio]
-    toolchain: "0.0.28"
+    toolchain: "0.0.30"
     deps: [
         Dep {
             name: "moon_lander"
