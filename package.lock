@@ -3,10 +3,20 @@ Lock {
     LockedDep {
       name: "moon_lander"
       url: "https://github.com/moonrockz/moon-lander-blood.git"
-      version: "0.1.0"
-      commit: "85a832da5d509cd0ea3e7b2917de5610ac02c0d0"
-      hash: "blake3:d1b53c81d46bfc297cca032e5cd8e2b50b9558894e758fef4039a9e77cf10588"
+      version: "0.4.0"
+      commit: "8159ade20b548027ad5246a025964ceff1c6600e"
+      hash: "blake3:792cd6a0dd1ab1166998d070ec9aa2f5d49cf74a5950e8dbe511d95737c8a2b4"
       path: "pkg/moon_lander"
+      deps: ["toml"]
+    }
+    LockedDep {
+      name: "toml"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
+      hash: "blake3:e609907271f593f73a298009db1c7599a6af0f85f33134dc0a01f820fcc58b24"
+      path: "pkg/toml"
     }
   ]
 }

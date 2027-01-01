@@ -46,39 +46,89 @@ priv fn render(reports: Vec<Report>) -> str {
 
 priv struct Compare { left: str, right: str }
 
-priv fn validate_compare(root: str, request: Compare) -> Option<moon_lander.Rejected> {
+priv fn validate_compare(root: str, request: Compare) -> Option<moon_lander.mediator.Rejected> {
     if root.trim().is_empty() || request.left.trim().is_empty() || request.right.trim().is_empty() {
-        return .Some(moon_lander.Rejected { reason: "Expected a nonblank workspace and two nonblank labels or IRIs." })
+        return .Some(moon_lander.mediator.Rejected { reason: "Expected a nonblank workspace and two nonblank labels or IRIs." })
     }
     if root == "--json" || request.left == "--json" || request.right == "--json" {
-        return .Some(moon_lander.Rejected { reason: "Place --json after the workspace and both labels or IRIs." })
+        return .Some(moon_lander.mediator.Rejected { reason: "Place --json after the workspace and both labels or IRIs." })
     }
     .None
 }
 
-priv fn dispatch(root: str, request: Compare) -> Vec<Report> needs { std.sys.Fs } fails { moon_lander.Rejected, Problem } {
-    let policy: moon_lander.Middleware<str, Compare, Vec<Report>> = .{ before: .Some(validate_compare) }
-    moon_lander.send(root, request, [policy]) { workspace, query =>
+priv fn dispatch(root: str, request: Compare) -> Vec<Report> needs { std.sys.Fs } fails { moon_lander.mediator.Rejected, Problem } {
+    let policy: moon_lander.mediator.Middleware<str, Compare, Vec<Report>> = .{ before: .Some(validate_compare) }
+    moon_lander.mediator.send(root, request, [policy]) { workspace, query =>
         let graph = load_workspace(workspace)?
         compare(graph, query.left, query.right)?
     }?
 }
 
-priv fn run(args: [str]) -> str needs { std.sys.Fs } fails { moon_lander.Rejected, Problem } {
-    if args.is_empty() || (args.len() == 1 && (args[0] == "--help" || args[0] == "-h")) { return HELP }
+@derive(Copy)
+priv enum Format { Text, Json }
+
+priv struct Session {
+    workspace: str,
+    request: Compare,
+    format: Format,
+    output: str = "",
+}
+
+priv fn prepare(args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
     let json = args.len() == 5 && args[4] == "--json"
-    if args[0] != "compare" || (args.len() != 4 && !json) { fail moon_lander.Rejected { reason: HELP } }
-    let reports = dispatch(args[1], Compare { left: args[2].clone(), right: args[3].clone() })?
-    if json { "${std.json.encode(reports)}\n" } else { render(reports) }
+    if (args.len() != 4 && !json) || args[0] != "compare" { return .Err(.Usage(HELP)) }
+    .Ok(Session {
+        workspace: args[1].clone(),
+        request: Compare { left: args[2].clone(), right: args[3].clone() },
+        format: if json { .Json } else { .Text },
+    })
+}
+
+priv fn execute(mut session: Session) -> Result<(), moon_lander.hosting.HostError> needs { std.sys.Fs } {
+    let reports = dispatch(session.workspace, session.request) catch {
+        moon_lander.mediator.Rejected { reason } => return .Err(.Usage(reason)),
+        Problem { message } => return .Err(.Application(message)),
+    }
+    session.output = match session.format {
+        .Json => "${std.json.encode(reports)}\n",
+        .Text => render(reports),
+    }
+    .Ok(())
+}
+
+priv fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    if args.is_empty() || (args.len() == 1 && (args[0] == "--help" || args[0] == "-h")) {
+        std.sys.Stdio.write_out(HELP) catch { std.sys.IoError { .. } => return 1 }
+        return 0
+    }
+
+    let host = moon_lander.hosting.Host.new<()>()
+    host.add("output", (), [.Stop]) catch {
+        error => { std.sys.Stdio.eprintln("mission_control: $error"); return 1 },
+    }
+    let outcome = host.run<(), Session>(
+        { => prepare(args) },
+        { _, _ => () },
+        { run, _, _ =>
+            if run.reason() == .Some(.Completed) {
+                std.sys.Stdio.write_out(run.services.output) catch {
+                    std.sys.IoError { .. } => run.set_exit_code(1),
+                }
+            }
+            .Ok(())
+        },
+        { run => execute(mut run.services) },
+    )
+    for failure in outcome.failures {
+        match failure.error {
+            .Usage(message) | .Application(message) | .Configuration(message) =>
+                std.sys.Stdio.eprintln("mission_control: $message"),
+        }
+    }
+    // Mission Control has always returned 1 for both usage and application errors.
+    if outcome.failures.is_empty() { outcome.code } else { 1 }
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    let output = run(std.os.args()) catch {
-        moon_lander.Rejected { reason: message } | Problem { message } => {
-            std.sys.Stdio.eprintln("mission_control: $message")
-            return 1
-        },
-    }
-    std.sys.Stdio.write_out(output) catch { std.sys.IoError { .. } => return 1 }
-    0
+    run(std.os.args())
 }
