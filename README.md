@@ -116,19 +116,32 @@ renders the reports. The host's output hook writes the complete text or JSON
 on successful completion. A rejected request or failed comparison exits
 with status 1 and writes a diagnostic to stderr, leaving stdout empty.
 
-## Check the implementation
+## Continuous integration
 
-With Blood 0.0.30 on your path, run `blood pkg fetch` once if you skipped
-the examples. The [manifest](package.blood) pins Moon-Lander to a Git
-revision and the [lock file](package.lock) records its content hash.
+[Blood CI](.github/workflows/ci.yml) runs on pull requests and pushes to
+`main`. You can also start it from the Actions tab. The Ubuntu job reads
+the Blood version from [package.blood](package.blood) and verifies that
+fetching dependencies leaves [package.lock](package.lock) unchanged.
+
+To run the same checks locally with Blood on your path, start at the
+repository root.
 
 ```sh
+blood pkg fetch
+git diff --exit-code HEAD -- package.lock
 blood --frozen check --offline
 blood --frozen lint --offline --dead
-BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --offline
+BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --offline --engine native
+BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --offline --engine native --release
+blood --frozen build --offline --release -o ./mission_control
+./mission_control compare examples/harbor-desk 'First reply time' 'First human reply time'
+./mission_control compare examples/harbor-desk Bot 'Human agent' --json
 ```
 
-The last command reruns the tests even if only a fixture changed.
+Disabling the verdict cache reruns the tests even if only a fixture changed.
+CI uses the same release binary for both comparisons. It checks that both
+measures reach the pilot review and that only the human agent reaches the
+Premium promise.
 
 See [local verification and Blood trade-offs](kb/evidence/harbor-desk.md)
 for the tested revision, native build and limitations of this 0.1.0 slice.
