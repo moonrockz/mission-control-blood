@@ -28,7 +28,8 @@ mise x github:anomalyco/blood@0.0.30 -- blood run -- compare examples/harbor-des
 ```
 
 The first run needs Git and network access to fetch
-[Moon-Lander Blood](https://github.com/moonrockz/moon-lander-blood).
+[Moon-Lander Blood 0.8.0](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264)
+and its `toml` dependency.
 Mise also downloads [Blood](https://github.com/anomalyco/blood) if needed.
 If Blood 0.0.30 is on your path, start each command at `blood run`.
 No sibling checkout or running service is required. Once built, the CLI
@@ -99,16 +100,21 @@ as templates.
 
 ## How a comparison runs
 
-The [CLI](main.blood) sends a typed `Compare` request through
-[Moon-Lander’s mediator](https://github.com/moonrockz/moon-lander-blood/blob/85a832da5d509cd0ea3e7b2917de5610ac02c0d0/pkg/moon_lander/mediator.blood).
-Its validation step rejects blank operands and reserves `--json` for the
-final flag position. For example, `compare missing Bot --json` reports the
-misplaced flag before trying to open `missing`.
+The [CLI](main.blood) uses [Moon-Lander’s host](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/hosting)
+to prepare the workspace path, a typed `Compare` request and the output
+format from the arguments alone. No TOML file or environment setting
+changes a comparison.
 
-For accepted requests, Mission Control reads the workspace and
-[traces both paths](impact.blood). The CLI renders the reports as text or
-JSON. A rejected request or failed comparison exits with status 1 and
-writes a diagnostic to stderr, leaving stdout empty.
+The [mediator](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/mediator)
+runs validation before the handler opens the workspace. It rejects blank
+operands and reserves `--json` for the final flag position. For example,
+`compare missing Bot --json` reports the misplaced flag before trying to
+open `missing`.
+
+Mission Control reads the workspace, [traces both paths](impact.blood) and
+renders the reports. The host's output hook writes the complete text or JSON
+on successful completion. A rejected request or failed comparison exits
+with status 1 and writes a diagnostic to stderr, leaving stdout empty.
 
 ## Check the implementation
 
@@ -118,10 +124,11 @@ revision and the [lock file](package.lock) records its content hash.
 
 ```sh
 blood --frozen check --offline
-blood lint --dead
+blood --frozen lint --offline --dead
 BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --offline
 ```
 
 The last command reruns the tests even if only a fixture changed.
+
 See [local verification and Blood trade-offs](kb/evidence/harbor-desk.md)
 for the tested revision, native build and limitations of this 0.1.0 slice.

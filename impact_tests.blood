@@ -5,6 +5,14 @@ priv const HD: str = "https://moonrockz.github.io/examples/harbor-desk#"
 priv const CHAT: str = ".mission-control/impact/live-chat.ttl"
 priv const TERMS: str = ".mission-control/dictionary/terms.ttl"
 
+priv fn success(args: [str]) -> str needs { std.r#test.Asserts, std.sys.Fs } fails { std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        assert run(args) == 0
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+        std.sys.Stdio.Capture.stdout_text()?
+    }
+}
+
 priv fn results(report: Report) -> Vec<str> {
     let ids: Vec<str> = Vec.new()
     for effect in report.effects { ids.push(target(effect)) }
@@ -28,7 +36,7 @@ test "each clock reaches the pilot through a different decision" {
 }
 
 test "only a human reaches the promise and the first human reply measure" {
-    let json = provide { std.sys.SystemFs } { run(["compare", EXAMPLE, "Bot", "Human agent", "--json"])? }
+    let json = provide { std.sys.SystemFs } { success(["compare", EXAMPLE, "Bot", "Human agent", "--json"])? }
     let reports = std.json.decode<Vec<Report>>(json)?
     assert reports[0].root.iri == "${HD}Bot"
     assert reports[1].root.iri == "${HD}HumanAgent"
@@ -56,7 +64,7 @@ test "redirecting the promise to first reply makes it reachable from the bot" {
         let graph = load_workspace("trial")?
         let reports = compare(graph, "${HD}Bot", "Human agent")?
         assert results(reports[0]).contains("${HD}premiumPromise")
-        let output = run(["compare", "trial", "Bot", "Human agent"])?
+        let output = success(["compare", "trial", "Bot", "Human agent"])?
         assert output.contains("First reply time -> A person replies within five minutes on Premium  [shared]")
     }
 }
@@ -68,18 +76,18 @@ test "blank operands are rejected before a workspace can be opened" {
             ["compare", "absent", "  ", "Human agent"],
             ["compare", "absent", "Bot", "\t"],
         ] {
-            let reason = run(args) catch {
-                moon_lander.Rejected { reason } => reason,
-                _ => ?,
-            }
-            assert reason.contains("nonblank")
+            let .Ok(session) = prepare(args) else { assert false; return }
+            assert execute(mut session) == .Err(.Usage("Expected a nonblank workspace and two nonblank labels or IRIs."))
+            assert session.output.is_empty()
         }
     }
 }
 
 test "the CLI reports a misplaced flag before workspace errors and never writes partial JSON" {
     let cases: Vec<(Vec<str>, str)> = [
-        (["compare", "absent", "Bot", "--json"], "Place --json after"),
+        (["compare", "absent", "Bot"], HELP),
+        (["compare", "absent", "Bot", "Human agent", "--xml"], HELP),
+        (["compare", "absent", "Bot", "--json"], "Place --json after the workspace and both labels or IRIs."),
         (["compare", "absent", "Bot", "Human agent", "--json"], "Cannot list absent/.mission-control/dictionary."),
     ]
     for item in cases {
@@ -87,26 +95,45 @@ test "the CLI reports a misplaced flag before workspace errors and never writes 
             for arg in item.0 { std.sys.Env.Test.push_arg(arg) }
             assert main() == 1
             assert std.sys.Stdio.Capture.stdout_text()? == ""
-            assert std.sys.Stdio.Capture.stderr_text()?.contains(item.1)
+            assert std.sys.Stdio.Capture.stderr_text()? == "mission_control: ${item.1}\n"
         }
     }
 }
 
 test "help bypasses the comparison policy and workspace" {
     provide { std.sys.MemFs } {
-        assert run([])? == HELP
-        assert run(["--help"])? == HELP
-        assert run(["-h"])? == HELP
+        assert success([])? == HELP
+        assert success(["--help"])? == HELP
+        assert success(["-h"])? == HELP
+    }
+}
+
+test "the output hook returns failure if stdout is closed" {
+    provide { std.sys.SystemFs, std.sys.Stdio.BrokenPipe } {
+        assert run(["compare", EXAMPLE, "Bot", "Human agent"]) == 1
+    }
+}
+
+test "only command arguments select the output format" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.write_text("mission_control.toml", "json = true")?
+        std.sys.Env.Test.set("MISSION_CONTROL_JSON", "true")
+        std.sys.Fs.make_dir_all("desk/.mission-control/dictionary")?
+        std.sys.Fs.make_dir_all("desk/.mission-control/impact")?
+        std.sys.write_text("desk/$TERMS", "<urn:a> <$LABEL> \"A\" .\n<urn:b> <$LABEL> \"B\" .")?
+        std.sys.write_text("desk/$CHAT", "<urn:c> <$DEPENDS> <urn:a> .")?
+        for arg in ["compare", "desk", "A", "B"] { std.sys.Env.Test.push_arg(arg) }
+        assert main() == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.contains(" -> urn:c")
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
     }
 }
 
 test "an unknown term reaches the handler and remains a lookup failure" {
     provide { std.sys.SystemFs } {
-        let message = run(["compare", EXAMPLE, "Bot", "Nobody", "--json"]) catch {
-            Problem { message } => message,
-            _ => ?,
-        }
-        assert message == "Unknown identifier or label 'Nobody'."
+        let .Ok(session) = prepare(["compare", EXAMPLE, "Bot", "Nobody", "--json"]) else { assert false; return }
+        assert execute(mut session) == .Err(.Application("Unknown identifier or label 'Nobody'."))
+        assert session.output.is_empty()
     }
 }
 
