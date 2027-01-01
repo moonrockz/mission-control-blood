@@ -18,18 +18,19 @@ to the report, the promise and the decision to continue the bot pilot.
 
 ## Try it locally
 
-From the repository root with [mise](https://mise.jdx.dev/) and a native
-build toolchain available, run the two comparisons.
+With [mise](https://mise.jdx.dev/) and a native build toolchain installed,
+run the two comparisons from the repository root. On macOS or Linux
+arm64, Blood 0.0.30 requires Apple Clang 17+ or upstream Clang 18+.
 
 ```sh
-mise x github:anomalyco/blood@0.0.28 -- blood run -- compare examples/harbor-desk 'First reply time' 'First human reply time'
-mise x github:anomalyco/blood@0.0.28 -- blood run -- compare examples/harbor-desk Bot 'Human agent'
+mise x github:anomalyco/blood@0.0.30 -- blood run -- compare examples/harbor-desk 'First reply time' 'First human reply time'
+mise x github:anomalyco/blood@0.0.30 -- blood run -- compare examples/harbor-desk Bot 'Human agent'
 ```
 
 The first run needs Git and network access to fetch
 [Moon-Lander Blood](https://github.com/moonrockz/moon-lander-blood).
 Mise also downloads [Blood](https://github.com/anomalyco/blood) if needed.
-If Blood 0.0.28 is on your path, start each command at `blood run`.
+If Blood 0.0.30 is on your path, start each command at `blood run`.
 No sibling checkout or running service is required. Once built, the CLI
 runs offline.
 
@@ -111,7 +112,7 @@ writes a diagnostic to stderr, leaving stdout empty.
 
 ## Check the implementation
 
-With Blood 0.0.28 on your path, run `blood pkg fetch` once if you skipped
+With Blood 0.0.30 on your path, run `blood pkg fetch` once if you skipped
 the examples. The [manifest](package.blood) pins Moon-Lander to a Git
 revision and the [lock file](package.lock) records its content hash.
 
