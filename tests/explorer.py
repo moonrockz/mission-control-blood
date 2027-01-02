@@ -56,6 +56,96 @@ def replay(page):
     return shown
 
 
+def navigation(page):
+    expect(page.locator("#knowledge")).to_have_attribute("aria-current", "page")
+    expect(page.locator("#projectName")).to_have_text("Harbor Desk")
+    page.locator("#swap").click()
+    page.locator("#projects").get_by_text("Moonrockz").click()
+    expect(page.locator("#details h3")).to_have_text("Review the host upgrade")
+    page.locator("#back").click()
+    expect(page.locator("#left")).to_have_value("First human reply time")
+    page.locator("#forward").click()
+    expect(page.locator("#workspace")).to_have_value("Moonrockz")
+    page.locator("#collapse").click()
+    expect(page.locator(".sidebar")).to_be_hidden()
+    page.locator("#expand").click()
+    page.locator("#inspector").click()
+    expect(page.locator("#details")).to_be_hidden()
+    page.locator("#inspector").click()
+    page.locator("#zen").click()
+    expect(page.locator(".strip")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("#details")).to_be_visible()
+    page.keyboard.press("Control+k")
+    page.locator("dialog input").fill("policy.check")
+    page.keyboard.press("Enter")
+    expect(page.locator("#projectName")).to_have_text("Decisions")
+    page.locator("#problems").click()
+    expect(page.locator("#drawerContent")).to_contain_text("decision-needs-owner")
+    page.locator("#impact").click()
+    expect(page.locator("#drawerContent")).to_contain_text("No problems")
+    page.locator("#closeDrawer").click()
+    page.keyboard.press("1")
+    expect(page.locator("#startPage")).to_be_visible()
+    page.locator("#homeProjects").get_by_text("Morphir").click()
+    expect(page.locator("#details h3")).to_have_text("Read a versioned V4 file in MoonBit")
+    page.locator("#home").click()
+    page.keyboard.press("5")
+    expect(page.locator("#workspace")).to_have_value("Morphir")
+    assert page.evaluate("!JSON.stringify(localStorage).includes('Morphir')")
+
+
+def appearance(page):
+    root = page.locator("html")
+    expect(root).to_have_attribute("data-scheme", "moonrockz")
+    page.emulate_media(color_scheme="dark", contrast="more")
+    expect(root).to_have_attribute("data-dark", "true")
+    expect(root).to_have_attribute("data-high", "true")
+    page.locator("#appearance").click()
+    expect(root).to_have_attribute("data-appearance", "light")
+    page.locator("#settings").click()
+    expect(page.locator("#schemes button")).to_have_text([
+        "Moonrockz", "Minimal", "Halloween", "Cobalt", "Emerald",
+        "Monokai", "GitHub", "VS Code", "Claude Code",
+    ])
+    for mode in ["light", "dark"]:
+        page.locator(f"#modes [value='{mode}']").click()
+        for contrast in ["standard", "high"]:
+            page.locator(f"#contrast [value='{contrast}']").click()
+            for scheme in page.locator("#schemes button").all():
+                scheme.click()
+                expect(root).to_have_attribute("data-scheme", scheme.get_attribute("value"))
+                assert scheme.evaluate("""tile => {
+                  const vars = getComputedStyle(document.documentElement)
+                  return ['--fg','--bg','--card','--primary','--on-primary'].every(key =>
+                    /^#[0-9a-f]{6}$/.test(vars.getPropertyValue(key)) &&
+                    vars.getPropertyValue(key) === getComputedStyle(tile).getPropertyValue(key))
+                }""")
+    page.locator("#schemes [value='github']").click()
+    page.locator("#presentation [value='icons-only']").click()
+    page.locator("#wrap [value='on']").click()
+    page.locator("#return").click()
+    expect(page.locator("#knowledge span")).to_be_hidden()
+    page.reload()
+    expect(page.locator("#details h3")).to_have_text("Review the bot pilot")
+    expect(root).to_have_attribute("data-scheme", "github")
+    expect(root).to_have_attribute("data-appearance", "dark")
+    expect(root).to_have_attribute("data-contrast", "high")
+    expect(root).to_have_attribute("data-word-wrap", "on")
+    expect(root).to_have_attribute("data-sidebar-presentation", "icons-only")
+    assert root.evaluate("e => getComputedStyle(e).getPropertyValue('--card')") == "#0e1218"
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator("#settings").click()
+    expect(page.locator("#preferences")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#mobileReturn").click()
+    page.locator("#quickFind").click()
+    page.locator("dialog input").fill("decisions")
+    page.keyboard.press("Enter")
+    expect(page.locator("#findings article")).to_be_visible()
+    assert replay(page)["documents_checked"] == 2
+
+
 def examples(page):
     expect(page.locator("#details h3")).to_have_text("Review the bot pilot")
     page.locator("#tools").click()
@@ -146,7 +236,7 @@ def custom(browser):
 def decisions(page):
     page.locator("#tools").click()
     page.get_by_role("button", name="Open Check policy").click()
-    expect(page.locator("h1")).to_have_text("Policy explorer")
+    expect(page.locator("#workbench h1")).to_have_text("Policy explorer")
     expect(page.locator("#run")).to_have_text("Check policy")
     expect(page.locator("#package")).to_have_text("okf.decisions")
     expect(page.locator("#rules")).to_have_text("decision-needs-owner")
@@ -221,6 +311,9 @@ review if { true }
             assert replay(page)["findings"] == []
             page.locator("#policy").select_option(str(audit))
             expect(page.locator("#diagnostics")).to_have_text("checked /note.md")
+            page.locator("#logs").click()
+            expect(page.locator("#drawerContent")).to_have_text("checked /note.md")
+            page.locator("#closeDrawer").click()
             expect(page.locator("#findings article")).to_have_count(2)
             page.locator("#severity .Warning").click()
             expect(page.locator("#findings h3")).to_have_text("<b>check note</b>")
@@ -238,6 +331,14 @@ review if { true }
             expect(page.locator("#message")).to_contain_text("Cannot inspect")
             page.locator("#policy").select_option(str(owners))
             expect(page.locator("#findings")).to_have_text("No findings.")
+            for index in range(10):
+                (second / f"missing-{index}.md").write_text("---\ntype: Decision\nstatus: accepted\n---\n")
+            page.locator("#run").click()
+            expect(page.locator("#findings article")).to_have_count(10)
+            expect(page.locator("#json")).to_be_in_viewport()
+            page.locator("#findings article").last.scroll_into_view_if_needed()
+            expect(page.locator("#severity")).to_be_in_viewport()
+            assert len(replay(page)["findings"]) == 10
 
 
 if __name__ == "__main__":
@@ -247,7 +348,11 @@ if __name__ == "__main__":
             examples(page)
         with session(browser) as page:
             decisions(page)
+        with session(browser) as page:
+            navigation(page)
+        with session(browser) as page:
+            appearance(page)
         custom(browser)
         custom_policies(browser)
         browser.close()
-    print("Impact and policy explorers passed in Chrome")
+    print("Shell, themes, impact and policy explorers passed in Chrome")

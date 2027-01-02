@@ -6,146 +6,252 @@
     <title>Impact explorer · Mission Control Blood</title>
     <link rel="icon" href="/logo.png" />
     <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/shell.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <header>
-      <div class="bar wrap">
-        <img width="40" height="40" src="/logo.png" alt="" />
-        <div class="brand">
+    <div class="shell">
+      <nav class="strip" aria-label="Main">
+        <button id="home" title="Home (1)" aria-label="Home">
+          <i data-icon="home"></i><span>Home</span>
+        </button>
+        <button id="knowledge" title="Knowledge (5)" aria-label="Knowledge" aria-current="page">
+          <i data-icon="book"></i><span>Knowledge</span>
+        </button>
+        <div class="spacer"></div>
+        <button id="settings" title="Settings" aria-label="Settings">
+          <i data-icon="settings"></i><span>Settings</span>
+        </button>
+      </nav>
+      <section class="sidebar" aria-label="Projects">
+        <div class="row brand">
+          <img width="24" height="24" src="/logo.png" alt="" />
           Mission Control
-          <small>Blood</small>
-        </div>
-        <span class="divider"></span>
-        <nav id="explorers" aria-label="Explorers">
-          <button id="impact"><i data-icon="graph"></i>Impact</button>
-          <button id="policies"><i data-icon="shield"></i>Policies</button>
-        </nav>
-        <div class="spacer"></div>
-        <span class="local">Local session</span>
-        <button id="tools">
-          <i data-icon="grid"></i>
-          Tool registry
-        </button>
-      </div>
-    </header>
-    <main class="wrap">
-      <div class="row title">
-        <h1>Impact explorer</h1>
-        <div class="spacer"></div>
-        <label class="workspace">
-          <i data-icon="folder"></i>
-          <select id="workspace" aria-label="Workspace"></select>
-          <i data-icon="down"></i>
-        </label>
-        <button id="roots">
-          <i data-icon="folder"></i>
-          <span id="rootCount">Folders</span>
-        </button>
-      </div>
-      <section class="controls">
-        <div class="row tabs">
-          <nav aria-label="Impact tools" id="actions"></nav>
-          <h2 id="policyHeading" hidden>Rego policy</h2>
-          <button id="copy" aria-label="Copy CLI">
-            <i data-icon="terminal"></i>
-            Copy CLI
+          <div class="spacer"></div>
+          <button id="collapse" title="Hide primary sidebar" aria-label="Hide primary sidebar">
+            <i data-icon="panel"></i>
           </button>
         </div>
-        <form id="query">
-          <label class="policyFile" hidden>
-            <i data-icon="file"></i>
-            <select id="policy" aria-label="Rego policy" disabled required></select>
+        <button id="find"><i data-icon="search"></i>Find…<kbd>⌘K</kbd></button>
+        <h3>Projects</h3>
+        <div id="projects"></div>
+        <div class="spacer"></div>
+        <button id="session"><i data-icon="folder"></i>Selected folders</button>
+      </section>
+      <section id="settingsNav" hidden>
+        <button id="return"><i data-icon="back"></i>Back to Workspace</button>
+        <h3>Application</h3>
+        <div class="current">Appearance &amp; Layout<code id="schemeLabel"></code></div>
+      </section>
+      <div class="stage">
+        <header class="toolbar">
+          <div class="homeBrand"><img width="24" height="24" src="/logo.png" alt="" />Mission Control</div>
+          <button id="expand" title="Show primary sidebar" aria-label="Show primary sidebar">
+            <i data-icon="panel"></i>
+          </button>
+          <button id="back" title="Back" aria-label="Back" disabled><i data-icon="back"></i></button>
+          <button id="forward" title="Forward" aria-label="Forward" disabled>
+            <i data-icon="forward"></i>
+          </button>
+          <label class="workspace">
+            <select id="workspace" aria-label="Workspace"></select>
             <i data-icon="down"></i>
           </label>
-          <label class="a">
-            <b>A</b>
-            <input id="left" aria-label="First term" placeholder="Label or full IRI" list="terms" required />
-          </label>
-          <button type="button" id="swap" title="Swap terms" aria-label="Swap terms">
-            <i data-icon="swap"></i>
+          <strong id="crumb" hidden></strong>
+          <button id="roots" title="Selected folders" aria-label="Selected folders">
+            <i data-icon="folder"></i><span id="rootCount">Folders</span>
           </button>
-          <label class="b">
-            <b>B</b>
-            <input
-              id="right"
-              aria-label="Second term"
-              placeholder="Label or full IRI"
-              list="terms"
-              required
-            />
-          </label>
-          <label class="both" hidden>
-            <i data-icon="search"></i>
-            <input id="start" aria-label="Term to explain" placeholder="Label or full IRI" list="terms" />
-          </label>
-          <datalist id="terms"></datalist>
-          <button class="primary" id="run">
-            <i data-icon="play"></i>
-            <span>Compare</span>
+          <div class="spacer"></div>
+          <button id="quickFind" title="Find" aria-label="Find"><i data-icon="search"></i></button>
+          <button id="zen" aria-pressed="false" title="Toggle Zen mode" aria-label="Zen">
+            <i data-icon="fit"></i><span>Zen</span>
           </button>
-        </form>
-      </section>
-      <section id="noPolicy" hidden>
-        <h2>No policy selected</h2>
-        <p>Start a new session with a trusted Rego file to check Markdown in your folders.</p>
-        <pre>./mission_control ui ROOT [--with ROOT]… --policy FILE.rego</pre>
-      </section>
-      <p id="message" role="status">Connecting to the local session…</p>
-      <section id="result" hidden>
-        <div class="map">
-          <div class="row maphead">
-            <h2 id="mapTitle">Impact map</h2>
-            <div class="toggle">
-              <button id="graph" aria-pressed="true">
-                <i data-icon="graph"></i>
-                Graph
-              </button>
-              <button id="list" aria-pressed="false">
-                <i data-icon="list"></i>
-                List
+          <button id="tools" aria-label="Tool registry" title="Tool registry">
+            <i data-icon="grid"></i><span>Tool registry</span>
+          </button>
+          <button id="appearance"></button>
+          <button id="inspector" aria-label="Toggle inspector" title="Toggle inspector" aria-pressed="true">
+            <i data-icon="inspector"></i>
+          </button>
+        </header>
+        <main id="workbench">
+          <div class="row title">
+            <h1>Impact explorer</h1>
+            <nav id="explorers" aria-label="Knowledge">
+              <button id="impact"><i data-icon="graph"></i>Impact</button>
+              <button id="policies"><i data-icon="shield"></i>Policies</button>
+            </nav>
+          </div>
+          <section class="controls">
+            <div class="row tabs">
+              <nav aria-label="Impact tools" id="actions"></nav>
+              <h2 id="policyHeading" hidden>Rego policy</h2>
+              <button id="copy" aria-label="Copy CLI">
+                <i data-icon="terminal"></i>
+                Copy CLI
               </button>
             </div>
+            <form id="query">
+              <label class="policyFile" hidden>
+                <i data-icon="file"></i>
+                <select id="policy" aria-label="Rego policy" disabled required></select>
+                <i data-icon="down"></i>
+              </label>
+              <label class="a">
+                <b>A</b>
+                <input
+                  id="left"
+                  aria-label="First term"
+                  placeholder="Label or full IRI"
+                  list="terms"
+                  required
+                />
+              </label>
+              <button type="button" id="swap" title="Swap terms" aria-label="Swap terms">
+                <i data-icon="swap"></i>
+              </button>
+              <label class="b">
+                <b>B</b>
+                <input
+                  id="right"
+                  aria-label="Second term"
+                  placeholder="Label or full IRI"
+                  list="terms"
+                  required
+                />
+              </label>
+              <label class="both" hidden>
+                <i data-icon="search"></i>
+                <input id="start" aria-label="Term to explain" placeholder="Label or full IRI" list="terms" />
+              </label>
+              <datalist id="terms"></datalist>
+              <button class="primary" id="run">
+                <i data-icon="play"></i>
+                <span>Compare</span>
+              </button>
+            </form>
+          </section>
+          <section id="noPolicy" hidden>
+            <h2>No policy selected</h2>
+            <p>Start a new session with a trusted Rego file to check Markdown in your folders.</p>
+            <pre>./mission_control ui ROOT [--with ROOT]… --policy FILE.rego</pre>
+          </section>
+          <p id="message" role="status">Connecting to the local session…</p>
+          <section id="result" hidden>
+            <div class="map">
+              <div class="row maphead">
+                <h2 id="mapTitle">Impact map</h2>
+                <div class="toggle">
+                  <button id="graph" aria-pressed="true">
+                    <i data-icon="graph"></i>
+                    Graph
+                  </button>
+                  <button id="list" aria-pressed="false">
+                    <i data-icon="list"></i>
+                    List
+                  </button>
+                </div>
+              </div>
+              <div id="canvas" tabindex="0" aria-label="Dependency graph"></div>
+              <div id="rows" hidden></div>
+              <div class="row foot">
+                <div id="legend"></div>
+                <div id="zoom">
+                  <button title="Zoom out" aria-label="Zoom out" id="out"><i data-icon="minus"></i></button>
+                  <button id="fit" title="Fit graph" aria-label="Fit graph"><i data-icon="fit"></i></button>
+                  <button title="Zoom in" aria-label="Zoom in" id="in"><i data-icon="plus"></i></button>
+                </div>
+              </div>
+            </div>
+            <aside aria-label="Evidence" id="details"></aside>
+          </section>
+          <section id="report" hidden>
+            <div class="findings">
+              <div class="row reportHead">
+                <h2>Findings<small id="documents"></small></h2>
+                <div id="severity" role="group" aria-label="Filter by severity"></div>
+              </div>
+              <div id="findings" aria-live="polite"></div>
+            </div>
+            <aside aria-label="Policy details">
+              <h2><i data-icon="shield"></i>Policy details</h2>
+              <p>Package</p>
+              <code id="package"></code>
+              <h4 id="ruleCount"></h4>
+              <div id="rules"></div>
+              <h4 id="diagnosticCount"></h4>
+              <div id="diagnostics"></div>
+            </aside>
+          </section>
+          <div class="row metadata">
+            <span id="summary"></span>
+            <button id="json" hidden>
+              <i data-icon="code"></i>
+              View JSON
+            </button>
           </div>
-          <div id="canvas" tabindex="0" aria-label="Dependency graph"></div>
-          <div id="rows" hidden></div>
-          <div class="row foot">
-            <div id="legend"></div>
-            <div id="zoom">
-              <button title="Zoom out" aria-label="Zoom out" id="out"><i data-icon="minus"></i></button>
-              <button id="fit" title="Fit graph" aria-label="Fit graph"><i data-icon="fit"></i></button>
-              <button title="Zoom in" aria-label="Zoom in" id="in"><i data-icon="plus"></i></button>
+        </main>
+        <section id="startPage" class="page" hidden>
+          <h1>Home</h1>
+          <h2>Projects</h2>
+          <div id="homeProjects"></div>
+          <h2>Tools</h2>
+          <div id="homeTools"></div>
+        </section>
+        <section id="preferences" class="page" hidden>
+          <button id="mobileReturn"><i data-icon="back"></i>Back to Workspace</button>
+          <h1>Appearance &amp; Layout</h1>
+          <h2>Sidebar</h2>
+          <div id="presentation" role="group" aria-label="Sidebar"></div>
+          <div class="box">
+            <h2>Color Scheme</h2>
+            <p>Choose a palette for the entire workspace.</p>
+            <div id="schemes" role="group" aria-label="Color Scheme"></div>
+            <div class="row setting">
+              <div>
+                <h2>Appearance</h2>
+                <p>System follows the operating system light or dark setting.</p>
+              </div>
+              <div class="toggle" id="modes" role="group" aria-label="Appearance"></div>
+            </div>
+            <div class="row setting">
+              <div>
+                <h2>Contrast</h2>
+                <p>System follows the contrast setting on this device.</p>
+              </div>
+              <div class="toggle" id="contrast" role="group" aria-label="Contrast"></div>
+            </div>
+            <div class="row setting">
+              <div>
+                <h2>Code Word Wrap</h2>
+                <p>Wrap long lines in JSON and code blocks.</p>
+              </div>
+              <div class="toggle" id="wrap" role="group" aria-label="Code Word Wrap"></div>
             </div>
           </div>
-        </div>
-        <aside aria-label="Evidence" id="details"></aside>
-      </section>
-      <section id="report" hidden>
-        <div class="findings">
-          <div class="row reportHead">
-            <h2>Findings<small id="documents"></small></h2>
-            <div id="severity" role="group" aria-label="Filter by severity"></div>
-          </div>
-          <div id="findings" aria-live="polite"></div>
-        </div>
-        <aside aria-label="Policy details">
-          <h2><i data-icon="shield"></i>Policy details</h2>
-          <p>Package</p>
-          <code id="package"></code>
-          <h4 id="ruleCount"></h4>
-          <div id="rules"></div>
-          <h4 id="diagnosticCount"></h4>
-          <div id="diagnostics"></div>
-        </aside>
-      </section>
-      <div class="row metadata">
-        <span id="summary"></span>
-        <button id="json" hidden>
-          <i data-icon="code"></i>
-          View JSON
-        </button>
+        </section>
       </div>
-    </main>
+    </div>
+    <section id="drawer" aria-labelledby="drawerTitle" hidden>
+      <div class="row">
+        <h2 id="drawerTitle"></h2>
+        <button id="closeDrawer" aria-label="Close panel"><i data-icon="x"></i></button>
+      </div>
+      <div id="drawerContent"></div>
+    </section>
+    <footer>
+      <span class="local" id="status">Connecting</span>
+      <strong id="projectName"></strong>
+      <button id="problems" aria-expanded="false" aria-controls="drawer">
+        <i data-icon="alert"></i>Problems<span></span>
+      </button>
+      <button id="logs" aria-expanded="false" aria-controls="drawer">
+        <i data-icon="pulse"></i>Diagnostics<span></span>
+      </button>
+      <span class="spacer"></span>
+      <span>Browser</span>
+      <span>Blood</span>
+    </footer>
     <dialog>
       <div class="row">
         <h2 id="dialogTitle"></h2>

@@ -94,6 +94,9 @@ priv layer Explorer(move host: str, move token: str, move catalog: Catalog): htt
         b.add(.Get, "/logo.png", 4)?
         b.add(.Get, "/api/catalog", 5)?
         b.add(.Post, "/api/call/{id}", 6)?
+        b.add(.Get, "/theme.js", 7)?
+        b.add(.Get, "/shell.js", 8)?
+        b.add(.Get, "/shell.css", 9)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -113,6 +116,9 @@ priv layer Explorer(move host: str, move token: str, move catalog: Catalog): htt
             6 => web_call(catalog.workspaces, req.param(0) ?? "", std.bytes.to_str(req.body_bytes()) ?? "") catch {
                 problem => http.Response.json(400, problem),
             },
+            7 => asset("web/theme.js", "text/javascript; charset=utf-8"),
+            8 => asset("web/shell.js", "text/javascript; charset=utf-8"),
+            9 => asset("web/shell.css", "text/css; charset=utf-8"),
             _ => http.Response.status(404),
         }
         response.with_header("Cache-Control", "no-store")

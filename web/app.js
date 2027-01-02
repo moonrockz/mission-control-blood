@@ -1,5 +1,21 @@
+import { theme } from './theme.js'
+import { shell } from './shell.js'
+
 const $ = (id) => document.getElementById(id)
 const icons = {
+  alert: 'M12 3 2 20h20L12 3zM12 9v4m0 3v.5',
+  pulse: 'M2 12h5l3-9 4 18 3-9h5',
+  home: 'M3 11 12 3l9 8m-2-1v11h-5v-7h-4v7H5V10',
+  settings:
+    'M10 2h4l.7 3 2 .9 2.7-1.4 2 3.5-2.2 2.1v3.8l2.2 2.1-2 3.5-2.7-1.4-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.4-2-3.5 2.2-2.1v-3.8L2.6 8l2-3.5 2.7 1.4 2-.9zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  book: 'M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  panel: 'M3 4h18v16H3zM10 4v16',
+  inspector: 'M3 4h18v16H3zM14 4v16',
+  back: 'm15 6-6 6 6 6',
+  forward: 'm9 6 6 6-6 6',
+  monitor: 'M3 4h18v13H3zM8 21h8m-4-4v4',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  moon: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
   shield: 'M12 2 3 6v5c0 5 5 9 9 11 4-2 9-6 9-11V6zM8 12l3 3 5-6',
   check: 'm5 12 5 5L20 6',
   hint: 'M9 18a5 5 0 0 0-2-4 7 7 0 1 1 10 0 5 5 0 0 0-2 4zM10 22h4',
@@ -68,6 +84,9 @@ async function copy(text) {
   }
 }
 
+const ui = { $, button, el, icon, modal }
+theme(ui)
+let workspaceShell
 const token = location.hash.slice(1)
 async function api(path, payload) {
   const headers = { Authorization: 'Bearer ' + token }
@@ -76,7 +95,13 @@ async function api(path, payload) {
     method: payload ? 'POST' : 'GET',
     headers,
     body: JSON.stringify(payload),
+  }).catch((error) => {
+    $('status').classList.remove('online')
+    $('status').textContent = 'Disconnected'
+    throw error
   })
+  $('status').textContent = response.status === 403 ? 'Access denied' : 'Connected'
+  $('status').classList.toggle('online', response.status !== 403)
   if (response.status === 403)
     throw Error('Access denied. Open the full session URL printed by mission_control ui.')
   if (!response.ok) {
@@ -159,14 +184,14 @@ function activate(next) {
   if (!checking) impactTool = tool
   workspace = checking && policyWorkspace ? policyWorkspace : impactWorkspaces[$('workspace').selectedIndex]
   const folders = workspace.roots.length === 1 ? '1 folder' : workspace.roots.length + ' folders'
-  $('rootCount').textContent = workspace.impact ? folders : workspace.name + ' · ' + folders
+  $('rootCount').textContent = folders
   $('impact').setAttribute('aria-pressed', !checking)
   $('policies').setAttribute('aria-pressed', checking)
   const title = checking ? 'Policy explorer' : 'Impact explorer'
-  document.querySelector('h1').textContent = title
-  document.title = title + ' · Mission Control Blood'
+  document.querySelector('#workbench h1').textContent = title
   $('workspace').parentElement.hidden = $('actions').hidden = checking
   $('policy').disabled = $('policy').parentElement.hidden = $('policyHeading').hidden = !checking
+  workspaceShell.visit(tool, workspace)
   const missingPolicy = checking && !policyWorkspace
   $('noPolicy').hidden = !missingPolicy
   document.querySelector('.controls').hidden = missingPolicy
@@ -183,6 +208,7 @@ function activate(next) {
   else clear('Enter ' + (compare() ? 'two terms' : 'a term') + ' from the selected folders to begin.')
 }
 function clear(message, error = false) {
+  workspaceShell?.updatePanel(error ? [message] : [], [])
   revision++
   $('run').disabled = false
   $('message').textContent = message
@@ -210,12 +236,15 @@ async function run() {
 }
 
 // Finding locations are policy output. Display them as text, never file access requests.
+function locationOf({ bundle, path, line }) {
+  return (bundle ? bundle + ':' : '') + path + (line == null ? '' : ':' + line)
+}
 function findingCard(finding) {
-  const { severity, rule, bundle, path, line, message, hint } = finding
+  const { severity, rule, message, hint } = finding
   const card = el('article')
   const heading = el('div', '', 'findingRule')
   heading.append(el('span', severity, 'badge ' + severity), el('code', rule))
-  const location = (bundle ? bundle + ':' : '') + path + (line == null ? '' : ':' + line)
+  const location = locationOf(finding)
   const source = el('div', '', 'iri')
   const copyLocation = button('', () => copy(location))
   copyLocation.title = 'Copy location'
@@ -233,10 +262,15 @@ function findingCard(finding) {
 function renderPolicy(report) {
   const { documents_checked, rules_checked, diagnostics, findings } = report
   $('summary').textContent = [tool.id + ' v' + tool.version, tool.effect].join('  ·  ')
+  workspaceShell.updatePanel(
+    findings.map((f) => [f.severity, f.rule, locationOf(f), f.message].join(' · ')),
+    diagnostics,
+  )
   $('package').textContent = report.package_name
   $('ruleCount').textContent = 'Rules checked · ' + rules_checked.length
   $('rules').replaceChildren(...rules_checked.map((id) => el('code', id)))
   $('diagnosticCount').textContent = 'Diagnostics · ' + diagnostics.length
+  document.querySelector('.findings').scrollTop = 0
   $('diagnostics').replaceChildren(...diagnostics.map((text) => el('pre', text)))
   if (!diagnostics.length) $('diagnostics').append(el('p', 'No diagnostic output.'))
   $('documents').textContent =
@@ -391,9 +425,9 @@ function draw() {
   }
   // A term can be both a starting point and a dependent. Its old layer may now be empty.
   const columns = layers.filter(Boolean)
-  const gap = 67,
-    pad = 32
-  const width = Math.min(220, Math.max(182, (canvas.clientWidth - 2 * pad + gap) / columns.length - gap))
+  const gap = canvas.clientWidth < 800 ? 43 : 67,
+    pad = 22
+  const width = Math.min(220, Math.max(142, (canvas.clientWidth - 2 * pad + gap) / columns.length - gap))
   for (const n of nodes.values()) n.card.style.width = width + 'px'
   const heights = columns.map((col) => col.reduce((sum, n) => sum + n.card.offsetHeight + 48, 0) - 48)
   const w = columns.length * (width + gap) - gap + 2 * pad
@@ -460,7 +494,9 @@ function source(fact) {
 }
 function inspect(node) {
   select(node)
-  if (window.innerWidth <= 1020) $('details').scrollIntoView({ block: 'nearest' })
+  if (!$('inspector').matches('[aria-pressed=true]')) $('inspector').click()
+  if (document.documentElement.classList.contains('zen')) $('zen').click()
+  if ($('details').offsetTop > $('result').offsetTop) $('details').scrollIntoView({ block: 'nearest' })
 }
 function select(node) {
   selected = node
@@ -591,6 +627,7 @@ async function init() {
     scale = Math.max(0.4, scale - 0.15)
     draw()
   }
+  workspaceShell = shell(ui, catalog, activate, chooseWorkspace)
   if (catalog.workspaces[0].policies.length) activate(policyTool)
   else chooseWorkspace()
 }
