@@ -28,7 +28,8 @@ mise x github:anomalyco/blood@0.0.30 -- blood run -- impact compare examples/har
 ```
 
 The first run needs Git and network access to fetch
-[Moon-Lander Blood 0.15.0](https://github.com/moonrockz/moon-lander-blood/tree/c9d8db7a24c1f84df05a31e73d6699f9c0478f37)
+[Moon-Lander Blood 0.15.0](https://github.com/moonrockz/moon-lander-blood/tree/c9d8db7a24c1f84df05a31e73d6699f9c0478f37),
+[Rego Blood 0.1.2](https://github.com/moonrockz/rego.blood/releases/tag/v0.1.2)
 and the [locked Blood packages](package.lock), including `toml` and `http`.
 Mise also downloads [Blood](https://github.com/anomalyco/blood) if needed.
 If Blood 0.0.30 is on your path, start each command at `blood run`.
@@ -175,38 +176,68 @@ as templates.
   optional language tags. It has no general RDF validation, inference,
   escaped strings, blank nodes, collections or typed literals.
 
+## Check policies with Rego
+
+Mission Control Blood evaluates standalone OPA Rego policies against
+Markdown knowledge bases using [rego.blood](https://github.com/moonrockz/rego.blood).
+Policies export rules through OPA `# METADATA` blocks under `custom.okf.rule`
+(with optional `severity` of `error`, `warn` or `info`, optional `overridable`
+and optional `budget`). Each `.md` file under the selected roots is projected
+into `input.documents` with its `bundle`, `path`, `type`, `id`, `title`,
+`status`, `tags`, YAML frontmatter `fields`, Markdown `headings` and `body`.
+
+Try the bundled [decisions example](examples/decisions/decisions.rego):
+
+```sh
+./mission_control policy check examples/decisions/kb examples/decisions/decisions.rego
+./mission_control policy check examples/decisions/kb examples/decisions/decisions.rego --json
+```
+
+The sample folder contains two accepted decisions: one with an `owner` and one
+without. `policy check` (or its alias `check`) prints the findings, captures any
+`print(...)` diagnostics, and exits with status 1 when any `error` finding is
+reported (status 0 when only `warning`/`info` findings or no findings appear).
+Pass `--with ROOT` before the policy path to evaluate multiple folders together.
+
 ## Discover and call tools
 
-Use `impact compare` to look downstream and `impact explain` to look
-upstream. The original `compare` and `explain` commands remain aliases.
-List both operations or inspect one without opening a workspace.
+Use `impact compare` to look downstream, `impact explain` to look upstream and
+`policy check` to evaluate a Rego policy. The aliases `compare`, `explain` and
+`check` also work. List all registered operations or inspect one without opening
+a workspace.
 
 ```sh
 ./mission_control tool list
 ./mission_control impact compare --help
-./mission_control tool describe impact.compare --json
+./mission_control policy check --help
+./mission_control tool describe policy.check --json
 ```
 
 For scripts, `tool list --json` returns the [registry](registry.blood).
 Each entry includes a stable ID, contract version, CLI path, alias and
 access scope. The JSON description adds input, output and error schemas
 generated from Blood types. Read `validation` for rules such as selecting
-at least one root. Both operations are read-only and local to this
-process. Each entry names its browser action in `ui_action`.
+at least one root. All operations are read-only and local to this process.
+Browser-accessible operations name their action in `ui_action`; CLI-only
+operations such as `policy.check` set `ui_action` to `null`.
 
-Call a tool by ID to get the same JSON array as the corresponding
-`impact` command with `--json`. The first root is the main folder and
+Call a tool by ID to get the same structured JSON as the corresponding
+command with `--json`. The first root is the main folder and
 each additional root corresponds to a `--with` argument in order.
 
 ```sh
 ./mission_control tool call impact.compare --json-arg '{"roots":["examples/harbor-desk"],"left":"Bot","right":"Human agent"}'
 ./mission_control tool call impact.explain --json-arg '{"roots":["examples/moonrockz/mission-control-blood","examples/moonrockz/moon-lander-blood"],"start":"Review the host upgrade"}'
+./mission_control tool call policy.check --json-arg '{"roots":["examples/decisions/kb"],"policy":"examples/decisions/decisions.rego"}'
 ```
 
-If a request or query fails, the process exits with status 1 and leaves
+`tool call policy.check` exits with status 0 and returns the typed
+`PolicyReport` JSON even when policy findings are present. If a request,
+input, or policy itself fails, the process exits with status 1 and leaves
 stdout empty. `tool call` writes a JSON object to stderr with a `message`
-and a `code` of `InvalidRequest`, `Input`, `InvalidData`, `UnknownTerm` or
-`AmbiguousTerm`. The `impact` commands print a human-readable diagnostic.
+and a `code` of `InvalidRequest`, `Input`, `InvalidData`, `UnknownTerm`,
+`AmbiguousTerm` or `InvalidPolicy`. Human CLI commands print a readable
+diagnostic.
 
 ## How a query runs
 
@@ -215,14 +246,16 @@ the same registry. Blood callers can also use the
 [typed contracts](contracts.blood) directly.
 `dispatch` needs a filesystem and returns a typed reply or a `Problem`.
 The [Moon-Lander mediator](https://github.com/moonrockz/moon-lander-blood/tree/c9d8db7a24c1f84df05a31e73d6699f9c0478f37/pkg/moon_lander/mediator)
-checks roots and terms before the handler [loads the inputs](inputs.blood).
+checks roots and operands before the handler [loads the inputs](inputs.blood)
+or [evaluates a Rego policy](policy.blood).
 No TOML file or environment setting changes a query.
 
-The handler [compares dependents](impact.blood) or
-[explains prerequisites](explain.blood). The CLI chooses [text](render.blood)
+The handler [compares dependents](impact.blood),
+[explains prerequisites](explain.blood) or
+[checks Rego policy rules](policy.blood). The CLI chooses [text](render.blood)
 or JSON. The [CLI output hook](main.blood) writes the result when
 Moon-Lander reports that the command completed. The browser returns
-the typed result as JSON through its own HTTP adapter.
+typed impact results as JSON through its own HTTP adapter.
 
 The [0.15.0 upgrade checks](kb/evidence/moon-lander-0.15.0.md) compare
 the release CLI with the previous build and replay browser queries.

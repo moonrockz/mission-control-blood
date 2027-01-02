@@ -1,0 +1,189 @@
+namespace mission_control
+
+priv const DECISIONS_KB: str = "examples/decisions/kb"
+priv const DECISIONS_POLICY: str = "examples/decisions/decisions.rego"
+
+priv fn run_capture(args: [str]) -> (u8, str, str) needs { std.sys.Fs } fails { std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        let code = run(args)
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        let err = std.sys.Stdio.Capture.stderr_text()?
+        (code, out, err)
+    }
+}
+
+test "bundled decisions policy flags missing owner and sets CLI exit status" {
+    let request = PolicyCheckRequest { roots: [DECISIONS_KB], policy: DECISIONS_POLICY }
+    provide { std.sys.SystemFs } {
+        let .PolicyChecked(report) = dispatch(.PolicyCheck(request.clone()))? else { assert false; return }
+        assert report.package_name == "okf.decisions"
+        assert report.policy == DECISIONS_POLICY
+        assert report.rules_checked == ["decision-needs-owner"]
+        assert report.documents_checked == 2
+        assert report.diagnostics.is_empty()
+        assert report.findings.len() == 1
+        let f = report.findings[0]
+        assert f.rule == "decision-needs-owner"
+        assert f.severity == .Error
+        assert f.bundle == DECISIONS_KB
+        assert f.path == "/0001-missing-owner.md"
+        assert f.message == "accepted decision has no owner"
+        assert f.hint == .Some("Add `owner` to frontmatter.")
+
+        let expected = "${std.json.encode(report)}\n"
+        // Human CLI returns exit code 1 when an error finding is present, while writing the report.
+        let (code1, out1, err1) = run_capture(["policy", "check", DECISIONS_KB, DECISIONS_POLICY, "--json"])?
+        assert code1 == 1 && err1 == "" && out1 == expected
+        let (code2, out2, err2) = run_capture(["check", DECISIONS_KB, DECISIONS_POLICY, "--json"])?
+        assert code2 == 1 && err2 == "" && out2 == expected
+        let (code_txt, out_txt, err_txt) = run_capture(["policy", "check", DECISIONS_KB, DECISIONS_POLICY])?
+        assert code_txt == 1 && err_txt == ""
+        assert out_txt.contains("[error] decision-needs-owner")
+        assert out_txt.contains("/0001-missing-owner.md")
+        assert out_txt.contains("Hint: Add `owner` to frontmatter.")
+        assert out_txt.contains("Summary: 1 error(s), 0 warning(s), 0 info(s).")
+
+        // Tool call exits 0 and returns the typed PolicyReport JSON.
+        assert success(["tool", "call", "policy.check", "--json-arg", std.json.encode(request)])? == expected
+    }
+}
+
+test "policy check exits 0 when all decisions satisfy the policy" {
+    let policy_src = provide { std.sys.SystemFs } { std.sys.Fs.read_text(DECISIONS_POLICY)? }
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("kb/decisions")?
+        std.sys.write_text("policy.rego", policy_src)?
+        std.sys.write_text("kb/decisions/0001.md", "---\ntype: Decision\nstatus: accepted\nowner: Core\n---\n# Owned\n")?
+        std.sys.write_text("kb/.hidden.md", "---\ntype: Decision\nstatus: accepted\n---\n# Hidden ignored\n")?
+        let out = success(["policy", "check", "kb", "policy.rego"])?
+        assert out.contains("Checked 1 document(s) against 1 rule(s).")
+        assert out.contains("No findings.")
+        let json = success(["check", "kb", "policy.rego", "--json"])?
+        let report = std.json.decode<PolicyReport>(json)?
+        assert report.documents_checked == 1
+        assert report.findings.is_empty()
+    }
+}
+
+test "multi-rule severities, headings, tags, print diagnostics and multi-root bundles" {
+    let policy = r#"# METADATA
+# scope: package
+package okf.multi
+
+# METADATA
+# title: Warn on missing tags
+# custom:
+#   okf:
+#     rule: needs-tags
+#     severity: warn
+missing_tags contains finding if {
+  some doc in input.documents
+  count(doc.tags) == 0
+  print("checked", doc.bundle, doc.path)
+  finding := {"bundle": doc.bundle, "path": doc.path, "message": "document has no tags", "line": 1}
+}
+
+# METADATA
+# description: Found an architecture note
+# custom:
+#   okf:
+#     rule: note-present
+#     severity: info
+has_note if {
+  some doc in input.documents
+  some h in doc.headings
+  h == "Architecture"
+}
+"#
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("alpha")?
+        std.sys.Fs.make_dir_all("beta/sub")?
+        std.sys.write_text("rules.rego", policy)?
+        std.sys.write_text("alpha/doc.md", "---\ntags:\n  - core\n---\n# Architecture\n\nBody text.\n")?
+        std.sys.write_text("beta/sub/untagged.md", "# Untagged note\n\nNo frontmatter here.\n")?
+        // Only warn + info findings: human CLI exits 0.
+        let txt = success(["policy", "check", "alpha", "--with", "beta", "rules.rego"])?
+        assert txt.contains("Diagnostics:")
+        assert txt.contains("checked beta /sub/untagged.md")
+        assert txt.contains("[warning] needs-tags  beta:/sub/untagged.md:1")
+        assert txt.contains("[info] note-present  rules.rego")
+        assert txt.contains("Summary: 0 error(s), 1 warning(s), 1 info(s).")
+
+        let json = success(["policy", "check", "alpha", "--with", "beta", "rules.rego", "--json"])?
+        let report = std.json.decode<PolicyReport>(json)?
+        assert report.documents_checked == 2
+        assert report.rules_checked == ["needs-tags", "note-present"]
+        assert report.diagnostics == ["checked beta /sub/untagged.md"]
+        assert report.findings.len() == 2
+        assert report.findings[0].rule == "needs-tags" && report.findings[0].severity == .Warning && report.findings[0].line == .Some(1)
+        assert report.findings[1].rule == "note-present" && report.findings[1].severity == .Info && report.findings[1].message == "Found an architecture note"
+    }
+}
+
+test "invalid policies, metadata errors and budget exhaustion fail with InvalidPolicy" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("docs")?
+        std.sys.write_text("docs/a.md", "# Doc\n")?
+
+        let cases: Vec<(str, str)> = [
+            ("empty.rego", "   \n"),
+            ("syntax.rego", "package broken\ndeny if {\n"),
+            ("no_rules.rego", "package empty\ndeny if { false }\n"),
+            (
+                "dup.rego",
+                "package dup\n# METADATA\n# custom:\n#   okf:\n#     rule: same-name\na if { false }\n# METADATA\n# custom:\n#   okf:\n#     rule: same-name\nb if { false }\n",
+            ),
+            (
+                "bad_name.rego",
+                "package bad\n# METADATA\n# custom:\n#   okf:\n#     rule: NotKebab\na if { false }\n",
+            ),
+            (
+                "func.rego",
+                "package fn\n# METADATA\n# custom:\n#   okf:\n#     rule: fn-rule\nf(x) := x\n",
+            ),
+            (
+                "bad_sev.rego",
+                "package sev\n# METADATA\n# custom:\n#   okf:\n#     rule: good-name\n#     severity: critical\na if { false }\n",
+            ),
+            (
+                "bad_budget.rego",
+                "package bud\n# METADATA\n# custom:\n#   okf:\n#     rule: zero-budget\n#     budget: 0\na if { false }\n",
+            ),
+            (
+                "over_budget.rego",
+                "package tight\n# METADATA\n# custom:\n#   okf:\n#     rule: tight-budget\n#     budget: 5\ndeny contains x if { some x in numbers.range(1, 50) }\n",
+            ),
+        ]
+
+        for (name, content) in cases {
+            std.sys.write_text(name, content)?
+            let res = try dispatch(.PolicyCheck(.{ roots: ["docs"], policy: name.clone() }))
+            assert res is .Err(problem) && problem.code == .InvalidPolicy
+            let payload = std.json.encode(PolicyCheckRequest { roots: ["docs"], policy: name.clone() })
+            let err = failure(["tool", "call", "policy.check", "--json-arg", payload])?
+            assert std.json.decode<Problem>(err)?.code == .InvalidPolicy
+        }
+    }
+}
+
+test "policy check rejects missing inputs, bad frontmatter and invalid requests" {
+    provide { std.sys.MemFs } {
+        let missing_policy = try dispatch(.PolicyCheck(.{ roots: ["docs"], policy: "absent.rego" }))
+        assert missing_policy is .Err(p) && p.code == .Input
+
+        std.sys.write_text(
+            "ok.rego",
+            "package ok\n# METADATA\n# custom:\n#   okf:\n#     rule: r-one\ndeny if { false }\n",
+        )?
+        let missing_root = try dispatch(.PolicyCheck(.{ roots: ["absent"], policy: "ok.rego" }))
+        assert missing_root is .Err(p) && p.code == .Input
+
+        std.sys.Fs.make_dir_all("bad_fm")?
+        std.sys.write_text("bad_fm/doc.md", "---\n- not-a-mapping\n---\n# Hi\n")?
+        let non_map = try dispatch(.PolicyCheck(.{ roots: ["bad_fm"], policy: "ok.rego" }))
+        assert non_map is .Err(p) && p.code == .InvalidData
+
+        let blank_policy = try dispatch(.PolicyCheck(.{ roots: ["bad_fm"], policy: "  " }))
+        assert blank_policy is .Err(p) && p.code == .InvalidRequest
+    }
+}

@@ -2,7 +2,7 @@ namespace mission_control
 
 /// Closed set of local handlers. Listing and describing them needs no workspace.
 @derive(Copy, Eq, std.Json, std.JsonSchema)
-pub enum Handler { Compare, Explain }
+pub enum Handler { Compare, Explain, PolicyCheck }
 
 @derive(std.Json)
 pub struct ToolSpec {
@@ -31,7 +31,7 @@ pub struct ToolDescription {
 }
 
 pub fn registry() -> Vec<ToolSpec> {
-    [Handler.Compare.spec(), Handler.Explain.spec()]
+    [Handler.Compare.spec(), Handler.Explain.spec(), Handler.PolicyCheck.spec()]
 }
 
 pub fn lookup(id: str) -> Handler fails { Problem } {
@@ -51,17 +51,31 @@ pub fn Handler.spec(handler: Handler) -> ToolSpec {
             id: "impact.explain", handler, ui_action: .Some("Explain dependencies"), cli: "impact explain", alias: "explain",
             operands: "TERM", description: "Follow prerequisites to their definitions and sources.",
         },
+        .PolicyCheck => ToolSpec {
+            id: "policy.check", handler, namespace_name: "policy", cli: "policy check", alias: "check",
+            operands: "POLICY", description: "Evaluate a Rego policy against Markdown documents in local roots.",
+        },
     }
 }
 
 pub fn describe(handler: Handler) -> ToolDescription {
-    let (input, output, requirement) = match handler {
-        .Compare => (CompareRequest.json_schema(), Vec<Report>.json_schema(), "A single root requires both dictionary and impact files."),
-        .Explain => (ExplainRequest.json_schema(), Vec<Entry>.json_schema(), "A single root may supply just a dictionary or impact files."),
+    let (input, output, validation) = match handler {
+        .Compare => (
+            CompareRequest.json_schema(), Vec<Report>.json_schema(),
+            "Supply one or more distinct, nonblank roots with Turtle input. Use nonblank exact labels or full IRIs. A single root requires both dictionary and impact files.",
+        ),
+        .Explain => (
+            ExplainRequest.json_schema(), Vec<Entry>.json_schema(),
+            "Supply one or more distinct, nonblank roots with Turtle input. Use nonblank exact labels or full IRIs. A single root may supply just a dictionary or impact files.",
+        ),
+        .PolicyCheck => (
+            PolicyCheckRequest.json_schema(), PolicyReport.json_schema(),
+            "Supply one or more distinct, nonblank roots containing Markdown documents and a nonblank standalone .rego policy path exporting at least one custom.okf.rule.",
+        ),
     }
     ToolDescription {
         tool: handler.spec(), input_schema: input, output_schema: output, error_schema: Problem.json_schema(),
-        validation: "Supply one or more distinct, nonblank roots with Turtle input. Use nonblank exact labels or full IRIs. $requirement",
+        validation,
     }
 }
 
@@ -70,6 +84,7 @@ pub fn Handler.decode(handler: Handler, payload: str) -> Request fails { Problem
         match handler {
             .Compare => Request.Compare(std.json.decode<CompareRequest>(payload)?),
             .Explain => Request.Explain(std.json.decode<ExplainRequest>(payload)?),
+            .PolicyCheck => Request.PolicyCheck(std.json.decode<PolicyCheckRequest>(payload)?),
         }
     } catch {
         std.json.Bad { at, expected, .. } =>

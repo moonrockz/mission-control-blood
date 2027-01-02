@@ -87,15 +87,25 @@ jobs:
                 map(reaches_promise) == [false, true])
             '
 
-      - name: Check registered impact tools
+      - name: Check registered tools and Rego policy evaluation
         shell: bash
         run: |
           cli="$RUNNER_TEMP/mission_control"
-          "$cli" tool list --json | jq -e 'map(.id) | contains(["impact.compare", "impact.explain"])'
+          "$cli" tool list --json | jq -e 'map(.id) | contains(["impact.compare", "impact.explain", "policy.check"])'
           "$cli" tool describe impact.explain --json |
             jq -e '.input_schema.required | sort == ["roots", "start"]'
+          "$cli" tool describe policy.check --json |
+            jq -e '.input_schema.required | sort == ["policy", "roots"]'
           "$cli" tool call impact.explain --json-arg '{"roots":["examples/moonrockz/mission-control-blood","examples/moonrockz/moon-lander-blood"],"start":"Review the host upgrade"}' |
             jq -e 'any(.[]; .term.iri == "https://moonrockz.github.io/moon-lander-blood#completed" and .definitions[0].line == 8)'
+          "$cli" tool call policy.check --json-arg '{"roots":["examples/decisions/kb"],"policy":"examples/decisions/decisions.rego"}' |
+            jq -e '.package_name == "okf.decisions" and .documents_checked == 2 and (.findings | length == 1) and .findings[0].rule == "decision-needs-owner" and .findings[0].severity == "Error" and .findings[0].path == "/0001-missing-owner.md"'
+          set +e
+          "$cli" policy check examples/decisions/kb examples/decisions/decisions.rego > "$RUNNER_TEMP/policy.txt"
+          status=$?
+          set -e
+          test "$status" -eq 1
+          grep -F '[error] decision-needs-owner' "$RUNNER_TEMP/policy.txt"
 
       - name: Replay UI queries against the release CLI in Chrome
         run: |

@@ -1,7 +1,7 @@
 namespace mission_control
 
 @derive(Copy, Eq, std.Json, std.JsonSchema)
-pub enum ProblemCode { InvalidRequest, Input, InvalidData, UnknownTerm, AmbiguousTerm }
+pub enum ProblemCode { InvalidRequest, Input, InvalidData, UnknownTerm, AmbiguousTerm, InvalidPolicy }
 
 @derive(std.Json, std.JsonSchema)
 pub struct Problem {
@@ -24,20 +24,30 @@ pub struct ExplainRequest {
     pub start: str,
 }
 
+@derive(std.Json, std.JsonSchema)
+@std.Json(deny_unknown_fields)
+pub struct PolicyCheckRequest {
+    pub roots: Vec<str>,
+    pub policy: str,
+}
+
 pub enum Request {
     Compare(CompareRequest),
     Explain(ExplainRequest),
+    PolicyCheck(PolicyCheckRequest),
 }
 
 pub enum Reply {
     Compared(Vec<Report>),
     Explained(Vec<Entry>),
+    PolicyChecked(PolicyReport),
 }
 
 pub fn Request.roots(request: Request) -> [str] from request {
     match request {
         .Compare(q) => q.roots,
         .Explain(q) => q.roots,
+        .PolicyCheck(q) => q.roots,
     }
 }
 
@@ -47,6 +57,7 @@ priv fn validate_request(_: (), request: Request) -> Option<moon_lander.mediator
     let blank = match request {
         .Compare(q) => q.left.trim().is_empty() || q.right.trim().is_empty(),
         .Explain(q) => q.start.trim().is_empty(),
+        .PolicyCheck(q) => q.policy.trim().is_empty(),
     }
     let seen: Set<str> = Set.new()
     for root in roots {
@@ -54,6 +65,7 @@ priv fn validate_request(_: (), request: Request) -> Option<moon_lander.mediator
             let reason = match request {
                 .Compare(_) => "Expected a nonblank workspace and two nonblank labels or IRIs.",
                 .Explain(_) => "Expected a nonblank workspace and a nonblank label or IRI.",
+                .PolicyCheck(_) => "Expected a nonblank workspace and a nonblank policy path.",
             }
             return .Some(.{ reason })
         }
@@ -77,6 +89,7 @@ pub fn dispatch(request: Request) -> Reply needs { std.sys.Fs } fails { Problem 
                 let graph = load_graph(q.roots, .Selection)?
                 Reply.Explained(explain(graph, q.start)?)
             },
+            .PolicyCheck(q) => Reply.PolicyChecked(check_policy(q.roots, q.policy)?),
         }
     } catch {
         moon_lander.mediator.Rejected { reason } => fail Problem { code: .InvalidRequest, message: reason },

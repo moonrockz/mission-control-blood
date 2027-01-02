@@ -27,13 +27,19 @@ test "UI discovery requires the session and denies unknown routes and outside ro
         let listing = http.call(.Get, "/api/catalog", UI_AUTH)
         assert listing.status == 200
         let data = std.json.decode<Catalog>(std.bytes.to_str(listing.body.as_bytes())?)?
-        assert data.tools.len() == registry().len()
+        let ui_count = 0u64
+        for spec in registry() {
+            if spec.ui_action.is_some() { ui_count += 1 }
+        }
+        assert data.tools.len() == ui_count
         for desc in data.tools {
             assert std.json.encode(desc) == std.json.encode(describe(lookup(desc.tool.id)?))
         }
         let outside = r#"{"roots":["examples/harbor-desk/.."],"start":"X"}"#
         assert http.call(.Post, "/api/call/impact.explain", UI_AUTH, outside).status == 403
         assert http.call(.Post, "/api/call/impact.explain", "", outside).status == 403
+        let cli_only = r#"{"roots":["examples/harbor-desk"],"policy":"examples/decisions/decisions.rego"}"#
+        assert http.call(.Post, "/api/call/policy.check", UI_AUTH, cli_only).status == 403
         assert http.call(.Post, "/api/call/missing", UI_AUTH, "{}").status == 400
     }
 }
@@ -44,11 +50,13 @@ test "UI replies and errors match the registered CLI on all bundled selections" 
     provide { std.sys.SystemFs, Explorer("localhost", "sample", move catalog) } {
         for choice in choices {
             for spec in registry() {
+                if spec.ui_action.is_none() { continue }
                 let payload = match spec.handler {
                     .Compare => std.json.encode(CompareRequest {
                         roots: choice.roots.clone(), left: choice.left.clone(), right: choice.right.clone(),
                     }),
                     .Explain => std.json.encode(ExplainRequest { roots: choice.roots.clone(), start: choice.start.clone() }),
+                    .PolicyCheck => continue,
                 }
                 let reply = http.call(.Post, "/api/call/${spec.id}", UI_AUTH, payload)
                 assert reply.status == 200

@@ -10,14 +10,17 @@ priv enum Action { Invoke(Request), List, Describe(Handler), Help(str) }
 priv struct Session {
     action: Action,
     format: Format = .Text,
+    tool_call: bool = false,
+    exit_code: u8 = 0,
     output: str = "",
     problem: Option<Problem> = .None,
 }
 
 priv fn help_text() -> str {
-    let text = "Usage: mission_control impact COMMAND ...\n\n"
+    let text = "Usage: mission_control COMMAND ...\n\n"
     text.push(render_tools(.Text))
-    text.push("\nUse exact labels or full IRIs. The aliases compare and explain still work.\n\n")
+    text.push("\nUse exact labels or full IRIs for impact commands, or a .rego file for policy check.\n")
+    text.push("The aliases compare, explain and check still work.\n\n")
     text.push(TOOL_HELP)
     text.push("\n")
     text.push(UI_HELP)
@@ -45,10 +48,10 @@ priv fn prepare_tool(args: [str]) -> Result<Session, moon_lander.hosting.HostErr
     let request = handler.decode(args[3]) catch {
         Problem { message, .. } => return .Err(.Usage(message))
     }
-    .Ok(.{ action: .Invoke(request), format: .Json })
+    .Ok(.{ action: .Invoke(request), format: .Json, tool_call: true })
 }
 
-priv fn prepare_impact(handler: Handler, args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
+priv fn prepare_command(handler: Handler, args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
     if args.len() == 1 && help_flag(args[0]) { return .Ok(.{ action: .Describe(handler) }) }
     if args.is_empty() { return .Err(.Usage(help_text())) }
     let roots: Vec<str> = [args[0].clone()]
@@ -57,7 +60,7 @@ priv fn prepare_impact(handler: Handler, args: [str]) -> Result<Session, moon_la
         roots.push(args[i + 1].clone())
         i += 2
     }
-    let width = match handler { .Compare => 2u64, .Explain => 1u64 }
+    let width = match handler { .Compare => 2u64, .Explain => 1u64, .PolicyCheck => 1u64 }
     let format: Format = if args.len() == i + width { .Text }
         else if args.len() == i + width + 1 && args[i + width] == "--json" { .Json }
         else { return .Err(.Usage(help_text())) }
@@ -67,11 +70,13 @@ priv fn prepare_impact(handler: Handler, args: [str]) -> Result<Session, moon_la
         return .Err(.Usage(match handler {
             .Compare => "Place --json after the workspace and both labels or IRIs.",
             .Explain => "Place --json after the term.",
+            .PolicyCheck => "Place --json after the policy path.",
         }))
     }
     let request = match handler {
         .Compare => Request.Compare(.{ roots, left: args[i].clone(), right: args[i + 1].clone() }),
         .Explain => Request.Explain(.{ roots, start: args[i].clone() }),
+        .PolicyCheck => Request.PolicyCheck(.{ roots, policy: args[i].clone() }),
     }
     .Ok(.{ action: .Invoke(request), format })
 }
@@ -79,13 +84,13 @@ priv fn prepare_impact(handler: Handler, args: [str]) -> Result<Session, moon_la
 priv fn prepare(args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
     if args.is_empty() || (args.len() == 1 && help_flag(args[0])) { return .Ok(.{ action: .Help(help_text()) }) }
     if args[0] == "tool" { return prepare_tool(args[1..args.len()]) }
-    if args[0] == "impact" && args.len() == 2 && help_flag(args[1]) {
+    if (args[0] == "impact" || args[0] == "policy") && args.len() == 2 && help_flag(args[1]) {
         return .Ok(.{ action: .List })
     }
     for tool in registry() {
-        if args[0] == tool.alias { return prepare_impact(tool.handler, args[1..args.len()]) }
+        if args[0] == tool.alias { return prepare_command(tool.handler, args[1..args.len()]) }
         if args.len() >= 2 && "${args[0]} ${args[1]}" == tool.cli {
-            return prepare_impact(tool.handler, args[2..args.len()])
+            return prepare_command(tool.handler, args[2..args.len()])
         }
     }
     .Err(.Usage(help_text()))
@@ -113,6 +118,15 @@ priv fn execute(mut session: Session) -> Result<(), moon_lander.hosting.HostErro
                 .Explained(entries) => match session.format {
                     .Text => render_entries(entries),
                     .Json => "${std.json.encode(entries)}\n",
+                },
+                .PolicyChecked(report) => {
+                    if !session.tool_call && has_error_findings(report) {
+                        session.exit_code = 1
+                    }
+                    match session.format {
+                        .Text => render_policy(report),
+                        .Json => "${std.json.encode(report)}\n",
+                    }
                 },
             }
         },

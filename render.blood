@@ -74,3 +74,49 @@ priv fn render_description(description: ToolDescription, format: Format) -> str 
         },
     }
 }
+
+priv fn severity_label(severity: Severity) -> str {
+    match severity {
+        .Error => "error",
+        .Warning => "warning",
+        .Info => "info",
+    }
+}
+
+priv fn render_policy(report: PolicyReport) -> str {
+    let out = "Policy ${report.package_name} (${report.policy})\n"
+    out.push("Checked ${report.documents_checked} document(s) against ${report.rules_checked.len()} rule(s).\n")
+    if !report.diagnostics.is_empty() {
+        out.push("\nDiagnostics:\n")
+        for note in report.diagnostics {
+            out.push("  $note\n")
+        }
+    }
+    if report.findings.is_empty() {
+        out.push("\nNo findings.\n")
+        return out
+    }
+    let errors = 0u64
+    let warnings = 0u64
+    let infos = 0u64
+    out.push("\n")
+    for finding in report.findings {
+        match finding.severity {
+            .Error => errors += 1,
+            .Warning => warnings += 1,
+            .Info => infos += 1,
+        }
+        let loc = if finding.bundle.is_empty() { finding.path.clone() } else { "${finding.bundle}:${finding.path}" }
+        let line_suffix = match finding.line {
+            .Some(n) => ":$n",
+            .None => "",
+        }
+        out.push("[${severity_label(finding.severity)}] ${finding.rule}  $loc$line_suffix\n")
+        out.push("  ${finding.message}\n")
+        if finding.hint is .Some(hint) {
+            out.push("  Hint: $hint\n")
+        }
+    }
+    out.push("\nSummary: $errors error(s), $warnings warning(s), $infos info(s).\n")
+    out
+}
