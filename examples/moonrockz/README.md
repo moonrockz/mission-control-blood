@@ -42,6 +42,13 @@ printf '%s\n' 'local:json mc:depends-on host:failures .' >> "$trial/.mission-con
 Only the JSON check becomes newly shared. The diagnostic check stays
 specific to failures. No compatibility result follows from either graph.
 
+## Check a real upgrade
+
+The declarations below preserve the original 0.8.0 exercise. When this
+consumer moved to 0.15.0, the two paths suggested checking diagnostics on
+failure and JSON on completion. The [upgrade record](../../kb/evidence/moon-lander-0.15.0.md)
+gives the exact builds tested and the observations for both paths.
+
 ## Sources and interpretation
 
 - The [host dictionary](moon-lander-blood/.mission-control/dictionary/terms.ttl) summarizes [Moon-Lander Blood 0.8.0](https://github.com/moonrockz/moon-lander-blood/blob/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/hosting/hosting.blood#L162-L190).
