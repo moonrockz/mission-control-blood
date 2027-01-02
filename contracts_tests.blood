@@ -25,7 +25,7 @@ test "each handler has one tool ID and unambiguous CLI paths" {
         assert spec.cli == "impact ${spec.alias}"
         assert spec.scope == "selected local roots"
         assert spec.effect == "read-only" && spec.exposure == "local-only"
-        assert spec.ui_action is .None
+        assert spec.ui_action == .Some(match handler { .Compare => "Compare impact", .Explain => "Explain dependencies" })
     }
     assert lookup("impact.compare")? == .Compare
     assert lookup("impact.explain")? == .Explain

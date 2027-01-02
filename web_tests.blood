@@ -1,0 +1,64 @@
+namespace mission_control
+
+priv const UI_AUTH: str = "Authorization: Bearer sample\r\nOrigin: http://localhost"
+
+test "UI session fixes the ordered roots at launch and validates its arguments" {
+    let local = workspaces(["one", "--with", "two"])?
+    assert local.len() == 1
+    assert permitted(local, .Explain(.{ roots: ["one", "two"], start: "Term" }))
+    assert !permitted(local, .Explain(.{ roots: ["two", "one"], start: "Term" }))
+    assert !permitted(local, .Explain(.{ roots: ["one"], start: "Term" }))
+    assert !permitted(local, .Explain(.{ roots: [EXAMPLE], start: "Term" }))
+    let invalid: Vec<Vec<str>> = [[""], ["one", "two"], ["one", "--with"], ["one", "--with", "one"], ["--with", "one"]]
+    for args in invalid {
+        assert (try workspaces(args)).is_err()
+    }
+}
+
+test "UI discovery requires the session and denies unknown routes and outside roots" {
+    let catalog = ui_catalog(workspaces([])?)
+    provide { std.sys.MemFs, Explorer("localhost", "sample", move catalog) } {
+        assert http.call(.Get, "/api/catalog").status == 403
+        assert http.call(.Get, "/api/catalog", "Authorization: Bearer other").status == 403
+        assert http.call(.Get, "/api/catalog", "Host: other\r\n$UI_AUTH").status == 403
+        assert http.call(.Get, "/api/catalog", "Origin: http://other\r\nAuthorization: Bearer sample").status == 403
+        assert http.call(.Get, "/package.lock", UI_AUTH).status == 404
+        assert http.call(.Get, "/api/call/impact.explain", UI_AUTH).status == 405
+        let listing = http.call(.Get, "/api/catalog", UI_AUTH)
+        assert listing.status == 200
+        let data = std.json.decode<Catalog>(std.bytes.to_str(listing.body.as_bytes())?)?
+        assert data.tools.len() == registry().len()
+        for desc in data.tools {
+            assert std.json.encode(desc) == std.json.encode(describe(lookup(desc.tool.id)?))
+        }
+        let outside = r#"{"roots":["examples/harbor-desk/.."],"start":"X"}"#
+        assert http.call(.Post, "/api/call/impact.explain", UI_AUTH, outside).status == 403
+        assert http.call(.Post, "/api/call/impact.explain", "", outside).status == 403
+        assert http.call(.Post, "/api/call/missing", UI_AUTH, "{}").status == 400
+    }
+}
+
+test "UI replies and errors match the registered CLI on all bundled selections" {
+    let choices = workspaces([])?
+    let catalog = ui_catalog(choices.clone())
+    provide { std.sys.SystemFs, Explorer("localhost", "sample", move catalog) } {
+        for choice in choices {
+            for spec in registry() {
+                let payload = match spec.handler {
+                    .Compare => std.json.encode(CompareRequest {
+                        roots: choice.roots.clone(), left: choice.left.clone(), right: choice.right.clone(),
+                    }),
+                    .Explain => std.json.encode(ExplainRequest { roots: choice.roots.clone(), start: choice.start.clone() }),
+                }
+                let reply = http.call(.Post, "/api/call/${spec.id}", UI_AUTH, payload)
+                assert reply.status == 200
+                assert std.bytes.to_str(reply.body.as_bytes())? == success(["tool", "call", spec.id.clone(), "--json-arg", payload])?.trim()
+            }
+        }
+        for payload in ["{}", r#"{"roots":["examples/harbor-desk"],"start":"Missing term"}"#] {
+            let response = http.call(.Post, "/api/call/impact.explain", UI_AUTH, payload)
+            assert response.status == 400
+            assert std.bytes.to_str(response.body.as_bytes())? == failure(["tool", "call", "impact.explain", "--json-arg", payload.clone()])?.trim()
+        }
+    }
+}

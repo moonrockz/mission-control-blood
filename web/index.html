@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Impact explorer · Mission Control Blood</title>
+    <link rel="icon" href="/logo.png" />
+    <link rel="stylesheet" href="/app.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar wrap">
+        <img width="40" height="40" src="/logo.png" alt="" />
+        <div class="brand">
+          Mission Control
+          <small>Blood</small>
+        </div>
+        <span class="divider"></span>
+        <label class="workspace">
+          <i data-icon="folder"></i>
+          <select id="workspace" aria-label="Workspace"></select>
+          <i data-icon="down"></i>
+        </label>
+        <div class="spacer"></div>
+        <span class="local">Local session</span>
+        <button id="tools">
+          <i data-icon="grid"></i>
+          Tool registry
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="row title">
+        <h1>Impact explorer</h1>
+        <button id="roots">
+          <i data-icon="folder"></i>
+          <span id="rootCount">Folders</span>
+        </button>
+      </div>
+      <section class="controls">
+        <div class="row tabs">
+          <nav aria-label="Impact tools" id="actions"></nav>
+          <button id="copy">
+            <i data-icon="terminal"></i>
+            Copy CLI
+          </button>
+        </div>
+        <form id="query">
+          <label class="a">
+            <b>A</b>
+            <input id="left" aria-label="First term" placeholder="Label or full IRI" list="terms" required />
+          </label>
+          <button type="button" id="swap" title="Swap terms" aria-label="Swap terms">
+            <i data-icon="swap"></i>
+          </button>
+          <label class="b">
+            <b>B</b>
+            <input
+              id="right"
+              aria-label="Second term"
+              placeholder="Label or full IRI"
+              list="terms"
+              required
+            />
+          </label>
+          <label class="both" hidden>
+            <i data-icon="search"></i>
+            <input id="start" aria-label="Term to explain" placeholder="Label or full IRI" list="terms" />
+          </label>
+          <datalist id="terms"></datalist>
+          <button class="primary" id="run">
+            <i data-icon="play"></i>
+            <span>Compare</span>
+          </button>
+        </form>
+      </section>
+      <p id="message" role="status">Connecting to the local session…</p>
+      <section id="result" hidden>
+        <div class="map">
+          <div class="row maphead">
+            <h2 id="mapTitle">Impact map</h2>
+            <div class="toggle">
+              <button id="graph" aria-pressed="true">
+                <i data-icon="graph"></i>
+                Graph
+              </button>
+              <button id="list" aria-pressed="false">
+                <i data-icon="list"></i>
+                List
+              </button>
+            </div>
+          </div>
+          <div id="canvas" tabindex="0" aria-label="Dependency graph"></div>
+          <div id="rows" hidden></div>
+          <div class="row foot">
+            <div id="legend"></div>
+            <div id="zoom">
+              <button title="Zoom out" aria-label="Zoom out" id="out"><i data-icon="minus"></i></button>
+              <button id="fit" title="Fit graph" aria-label="Fit graph"><i data-icon="fit"></i></button>
+              <button title="Zoom in" aria-label="Zoom in" id="in"><i data-icon="plus"></i></button>
+            </div>
+          </div>
+        </div>
+        <aside aria-label="Evidence" id="details"></aside>
+      </section>
+      <div class="row metadata">
+        <span id="summary"></span>
+        <button id="json" hidden>
+          <i data-icon="code"></i>
+          View JSON
+        </button>
+      </div>
+    </main>
+    <dialog>
+      <div class="row">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

@@ -19,6 +19,8 @@ priv fn help_text() -> str {
     text.push(render_tools(.Text))
     text.push("\nUse exact labels or full IRIs. The aliases compare and explain still work.\n\n")
     text.push(TOOL_HELP)
+    text.push("\n")
+    text.push(UI_HELP)
     text
 }
 
