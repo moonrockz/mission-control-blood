@@ -23,8 +23,8 @@ run the two comparisons from the repository root. On macOS or Linux
 arm64, Blood 0.0.30 requires Apple Clang 17+ or upstream Clang 18+.
 
 ```sh
-mise x github:anomalyco/blood@0.0.30 -- blood run -- compare examples/harbor-desk 'First reply time' 'First human reply time'
-mise x github:anomalyco/blood@0.0.30 -- blood run -- compare examples/harbor-desk Bot 'Human agent'
+mise x github:anomalyco/blood@0.0.30 -- blood run -- impact compare examples/harbor-desk 'First reply time' 'First human reply time'
+mise x github:anomalyco/blood@0.0.30 -- blood run -- impact compare examples/harbor-desk Bot 'Human agent'
 ```
 
 The first run needs Git and network access to fetch
@@ -61,8 +61,8 @@ Use an exact label or a full IRI. Add `--json` to see the stable identifiers,
 workspace-relative source files and one-based lines behind each step.
 
 ```sh
-blood build --offline --release -o ./mission_control
-./mission_control compare examples/harbor-desk 'https://moonrockz.github.io/examples/harbor-desk#Bot' 'Human agent' --json
+mise x github:anomalyco/blood@0.0.30 -- blood build --offline --release -o ./mission_control
+./mission_control impact compare examples/harbor-desk 'https://moonrockz.github.io/examples/harbor-desk#Bot' 'Human agent' --json
 ```
 
 The JSON array contains one report per starting term, in argument order.
@@ -86,8 +86,8 @@ release binary built above to read the library and consumer side by side.
 ```sh
 host=examples/moonrockz/moon-lander-blood
 app=examples/moonrockz/mission-control-blood
-./mission_control compare "$host" --with "$app" 'Host failures' 'Successful completion'
-./mission_control explain "$app" --with "$host" 'Review the host upgrade'
+./mission_control impact compare "$host" --with "$app" 'Host failures' 'Successful completion'
+./mission_control impact explain "$app" --with "$host" 'Review the host upgrade'
 ```
 
 **Compare** follows each starting term to its dependents. Host failures
@@ -113,9 +113,9 @@ Repeat `--with ROOT` before the terms to include another checkout. The CLI
 reads only the selected roots, in argument order. In each root it reads
 regular UTF-8 `.ttl` files directly inside
 `.mission-control/dictionary` and then `.mission-control/impact`, in filename
-order within each folder. For `explain` and multi-root comparisons,
+order within each folder. For `impact explain` and multi-root comparisons,
 each root must supply at least one such file across the two folders.
-A single-root `compare` still requires both folders with files.
+A single-root `impact compare` still requires both folders with files.
 The CLI skips symlinked files and rejects symlinks for the
 `.mission-control`, `dictionary` and `impact` directories.
 Use the [dictionary](examples/harbor-desk/.mission-control/dictionary/terms.ttl)
@@ -134,23 +134,51 @@ as templates.
   optional language tags. It has no general RDF validation, inference,
   escaped strings, blank nodes, collections or typed literals.
 
+## Discover and call tools
+
+Use `impact compare` to look downstream and `impact explain` to look
+upstream. The original `compare` and `explain` commands remain aliases.
+List both operations or inspect one without opening a workspace.
+
+```sh
+./mission_control tool list
+./mission_control impact compare --help
+./mission_control tool describe impact.compare --json
+```
+
+For scripts, `tool list --json` returns the [registry](registry.blood).
+Each entry includes a stable ID, contract version, CLI path, alias and
+access scope. The JSON description adds input, output and error schemas
+generated from Blood types. Read `validation` for rules such as selecting
+at least one root. Both operations are read-only and local to this
+process. Blood has no UI yet, so each entry reports `ui_action: null`.
+
+Call a tool by ID to get the same JSON array as the corresponding
+`impact` command with `--json`. The first root is the main folder and
+each additional root corresponds to a `--with` argument in order.
+
+```sh
+./mission_control tool call impact.compare --json-arg '{"roots":["examples/harbor-desk"],"left":"Bot","right":"Human agent"}'
+./mission_control tool call impact.explain --json-arg '{"roots":["examples/moonrockz/mission-control-blood","examples/moonrockz/moon-lander-blood"],"start":"Review the host upgrade"}'
+```
+
+If a request or query fails, the process exits with status 1 and leaves
+stdout empty. `tool call` writes a JSON object to stderr with a `message`
+and a `code` of `InvalidRequest`, `Input`, `InvalidData`, `UnknownTerm` or
+`AmbiguousTerm`. The `impact` commands print a human-readable diagnostic.
+
 ## How a query runs
 
-The [CLI](main.blood) uses [Moon-Lander’s host](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/hosting)
-to prepare the selected roots, a typed `Compare` or `Explain` request and the output
-format from the arguments alone. No TOML file or environment setting
-changes a query.
+The [CLI](cli.blood) resolves both forms through the registry. A Blood
+caller can use the same [typed contracts](contracts.blood) directly.
+`dispatch` needs a filesystem and returns a typed reply or a `Problem`.
+The [Moon-Lander mediator](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/mediator)
+checks roots and terms before the handler [loads the inputs](inputs.blood).
+No TOML file or environment setting changes a query.
 
-The [mediator](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/mediator)
-runs validation before the handler opens any root. It rejects blank
-operands and reserves `--json` for the final flag position. For example,
-`compare missing Bot --json` reports the misplaced flag before trying to
-open `missing`.
-
-Mission Control [loads the roots](inputs.blood), then [compares dependents](impact.blood)
-or [explains prerequisites](explain.blood). The host's output hook writes the complete text or JSON
-on successful completion. A rejected request or failed query exits
-with status 1 and writes a diagnostic to stderr, leaving stdout empty.
+The handler [compares dependents](impact.blood) or
+[explains prerequisites](explain.blood). The CLI chooses [text](render.blood)
+or JSON and the [host](main.blood) writes the result on success.
 
 ## Roadmaps
 
@@ -165,9 +193,10 @@ starts with a question about our own dependency. If we update
 [Moon-Lander](package.blood), which CLI checks should we rerun?
 
 The [first implementation](kb/evidence/selected-folders.md) compares
-selected folders. Reading plans and inspecting saved check results offline
-remain proposed work. The suite keeps both plans and their shared
-milestones together. This repository owns the [implementation evidence](kb/evidence/harbor-desk.md).
+selected folders. The [command checks](kb/evidence/command-contracts.md)
+record registry coverage and the remaining UI work. Reading plans
+and inspecting saved check results offline remain proposed work.
+The suite keeps both plans and their shared milestones together. This repository owns the [implementation evidence](kb/evidence/harbor-desk.md).
 
 ## Continuous integration
 
@@ -187,14 +216,15 @@ blood --frozen lint --offline --dead
 BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --offline --engine native
 BLOOD_NO_VERDICT_CACHE=1 blood --frozen test --offline --engine native --release
 blood --frozen build --offline --release -o ./mission_control
-./mission_control compare examples/harbor-desk 'First reply time' 'First human reply time'
-./mission_control compare examples/harbor-desk Bot 'Human agent' --json
+./mission_control impact compare examples/harbor-desk 'First reply time' 'First human reply time'
+./mission_control impact compare examples/harbor-desk Bot 'Human agent' --json
 ```
 
 Disabling the verdict cache reruns the tests even if only a fixture changed.
 CI uses the same release binary for both comparisons. It checks that both
 measures reach the pilot review and that only the human agent reaches the
-Premium promise.
+Premium promise. It also lists the registered tools, inspects the explanation
+schema and checks a source line returned by `tool call impact.explain`.
 
 See [local verification and Blood trade-offs](kb/evidence/harbor-desk.md)
 for the tested revision, native build and limitations of this 0.1.0 slice.

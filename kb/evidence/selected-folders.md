@@ -60,8 +60,11 @@ show **partial coverage** at `101e88b`.
 | Compare impact | `compare` returned both paths and identified the shared review. | Missing | Missing |
 | Explain dependencies | `explain` traced the review to the host definition and source. | Missing | Missing |
 
-The [dispatcher](../../main.blood#L30-L94) accepts typed queries, but
+The dispatcher at `101e88b` accepts typed queries, but
 the request includes a display format and the handler returns a string.
 The CLI help lists both commands. Neither has a versioned contract and
 registered handler that a UI can discover and invoke. The read-only CLI
 run leaves permission and result parity across interfaces unverified.
+
+See the [later contract and registry checks](command-contracts.md) for
+coverage after the handler and CLI were separated.

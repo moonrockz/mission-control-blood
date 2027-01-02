@@ -4,8 +4,8 @@ From the repository root, use the [built CLI](../../README.md#follow-the-evidenc
 to combine a specification dictionary with a reader's declared dependencies.
 
 ```sh
-./mission_control compare examples/morphir/spec --with examples/morphir/moonbit 'IR format version' 'V4 JSON profile'
-./mission_control explain examples/morphir/moonbit --with examples/morphir/spec 'Read a versioned V4 file in MoonBit'
+./mission_control impact compare examples/morphir/spec --with examples/morphir/moonbit 'IR format version' 'V4 JSON profile'
+./mission_control impact explain examples/morphir/moonbit --with examples/morphir/spec 'Read a versioned V4 file in MoonBit'
 ```
 
 A format version change points to decoder selection. A JSON representation

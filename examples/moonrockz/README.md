@@ -12,8 +12,8 @@ From the repository root, after [building the CLI](../../README.md#follow-the-ev
 ```sh
 host=examples/moonrockz/moon-lander-blood
 app=examples/moonrockz/mission-control-blood
-./mission_control compare "$host" --with "$app" 'Host failures' 'Successful completion'
-./mission_control explain "$app" --with "$host" 'Review the host upgrade'
+./mission_control impact compare "$host" --with "$app" 'Host failures' 'Successful completion'
+./mission_control impact explain "$app" --with "$host" 'Review the host upgrade'
 ```
 
 A change to failure reporting calls for the diagnostic check. A change
@@ -24,7 +24,7 @@ reports its missing definition. Follow the JSON check to
 in the host folder. A completed command can still encounter a shutdown error.
 
 Append `--json` to either command for the exact IRIs and source locations.
-Leaving out the host in `explain` keeps the declared dependencies, but
+Leaving out the host in `impact explain` keeps the declared dependencies, but
 their definitions are unavailable.
 
 ## Change one assumption
@@ -36,7 +36,7 @@ check also depended on failure reporting. Keep the same host folder.
 trial=$(mktemp -d)
 cp -R "$app/.mission-control" "$trial/"
 printf '%s\n' 'local:json mc:depends-on host:failures .' >> "$trial/.mission-control/impact/checks.ttl"
-./mission_control compare "$host" --with "$trial" 'Host failures' 'Successful completion'
+./mission_control impact compare "$host" --with "$trial" 'Host failures' 'Successful completion'
 ```
 
 Only the JSON check becomes newly shared. The diagnostic check stays
