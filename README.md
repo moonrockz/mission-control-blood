@@ -106,17 +106,35 @@ Use a trusted checkout and trusted inputs.
 
 ## Workspace shell and themes
 
-- **Home** (`1`) lists the available projects and registered tools. **Knowledge**
-  (`5`) returns to Impact or Policies. Shortcuts leave text fields alone.
-- Press **⌘K** or **Ctrl+K** to find a project, tool or setting. The arrows
-  in the top bar revisit projects and tools. Returning this way reruns the
-  query against the current files.
+- **Home** (`1`) lists projects and registered tools. **Knowledge**
+  (`5`) returns to Impact or Policies. Number
+  shortcuts leave text fields alone. The top bar arrows revisit projects
+  and tools, rerunning the query against the current files.
 - Hide the project sidebar or the inspector to give a graph more room.
   **Zen** hides both panels and the navigation strip. Press **Esc** to return.
   On phones, navigation moves to the bottom and the inspector stacks below
   the results.
 - The desktop status bar opens **Problems** and **Diagnostics** for the
   current query. A new check replaces the previous findings and output.
+
+### Command palette
+
+Press **Ctrl+K** or **Ctrl+Shift+P** (use **⌘** on macOS), or select the
+search icon. Type a project name, tool ID or command. Use **↑** and **↓**
+to change the selection, **Enter** to run it and **Esc** to cancel.
+
+| Search | Example | Result |
+| --- | --- | --- |
+| Commands only | `> policy.check` | Open the policy explorer |
+| View | `View: Show List` | Switch an Impact result to list view |
+| Preferences | `Preferences: Contrast High` | Enable high contrast |
+| Symbols | `@first reply report` | Inspect a term in the current Impact result |
+| Documents | `#missing-owner` | Jump to a policy finding by document path or rule |
+
+The `@` and `#` searches use only the latest query result. They do not scan
+other projects or read more files.
+
+### Appearance
 
 **Settings → Appearance & Layout** offers the nine MoonBit color schemes,
 sidebar labels, code wrapping and separate appearance and contrast controls.

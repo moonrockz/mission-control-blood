@@ -31,7 +31,7 @@ body {height:100dvh;display:flex;flex-direction:column}
 .sidebar,#settingsNav {width:clamp(215px,18vw,272px);padding:0 10px 12px}
 .brand {height:52px;font-weight:680;gap:7px;flex:none}
 .toolbar button,.brand button {padding:7px}
-#find {justify-content:flex-start;border:1px solid var(--line);color:var(--muted);font-weight:400}
+#find {justify-content:flex-start;border:1px solid var(--line);color:var(--muted);font-weight:400;font-size:12px;padding:8px}
 kbd {margin-left:auto;background:var(--bg);font:600 11px system-ui;padding:2px 6px;border-radius:4px}
 .sidebar h3,#settingsNav h3 {font-size:12px;font-weight:550;color:var(--muted);padding:20px 7px 8px}
 .entry {display:flex;position:relative;align-items:flex-start;justify-content:flex-start;width:100%;padding:10px;white-space:normal;text-align:left;line-height:1.35;margin-bottom:3px}
@@ -72,8 +72,34 @@ footer svg {width:14px;height:14px}
 .zen :is(.strip,.sidebar,footer,.toolbar>:not(#zen),aside) {display:none}
 .zen .toolbar {justify-content:flex-end}
 .zen :is(#result,#report) {grid-template-columns:100%}
-dialog input {height:40px;border:1px solid var(--edge);padding:0 10px;margin:16px 0 9px;border-radius:6px}
-dialog input:focus-visible {outline:2px solid var(--brand)}
+#palette {width:min(36rem,calc(100% - 2rem));margin:min(12dvh,6rem) auto auto;max-height:76dvh;padding:0}
+#palette[open] {display:flex;flex-direction:column}
+#palette .row {padding:0 12px;height:48px;flex:none;border-bottom:1px solid var(--line);color:var(--muted)}
+#palette .row:has(input:focus) {border-color:var(--brand);box-shadow:inset 0 -1px var(--brand)}
+#paletteField {color:var(--fg);outline:none}
+#paletteField::placeholder {color:var(--muted);font-weight:400}
+#dismissPalette,#paletteModes button {font-size:11px;color:var(--muted);padding:4px 7px;border:1px solid var(--line);gap:4px}
+#paletteModes {display:flex;flex-wrap:wrap;gap:5px;padding:8px 10px;border-bottom:1px solid var(--line)}
+#paletteModes code,.paletteOption strong {color:var(--brand);font-weight:600}
+#paletteModes [aria-pressed=true],.paletteOption[aria-selected=true] {background:var(--wash);box-shadow:inset 0 0 0 1px var(--edge);color:var(--fg)}
+#paletteList {overflow:auto;overscroll-behavior:contain;max-height:50dvh;scroll-padding:5px;padding:0 5px 5px}
+.paletteHeading {padding:12px 10px 6px;font-size:11px;color:var(--muted);font-weight:650;letter-spacing:.04em;text-transform:uppercase}
+.paletteOption {display:flex;align-items:center;gap:10px;cursor:pointer;border-radius:6px;padding:8px 10px;font-size:13px;line-height:1.4}
+.paletteOption i,.paletteOption small {color:var(--muted)}
+.paletteOption small {display:block;font-size:12px;margin-top:2px}
+.paletteOption[aria-selected=true] i {color:var(--brand)}
+#paletteList .paletteProjects span {display:flex;flex:1;align-items:baseline;justify-content:space-between;gap:8px}
+#paletteList .paletteProjects small {margin:0;text-align:right}
+#paletteKeys {display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding:8px 12px}
+#paletteKeys kbd {margin:0 0 0 8px;border:1px solid var(--line)}
+#paletteEmpty {padding:10px 18px 16px;text-align:center}
+#paletteEmpty:empty,#paletteList:empty {display:none}
+@media(max-width:600px){
+  #palette {margin-top:12px;max-height:calc(100dvh - 24px)}
+  .paletteOption {min-height:44px}
+  #paletteKeys {display:none}
+  #paletteModes button,#dismissPalette {padding:7px}
+}
 dialog pre,#diagnostics pre {overflow:auto}
 [data-word-wrap=off] :is(dialog,#diagnostics) pre {white-space:pre}
 #return {height:46px;border-bottom:1px solid var(--line);border-radius:0;width:100%;justify-content:flex-start}

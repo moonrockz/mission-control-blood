@@ -95,6 +95,77 @@ def navigation(page):
     assert page.evaluate("!JSON.stringify(localStorage).includes('Morphir')")
 
 
+def command_palette(page):
+    dialog = page.get_by_role("dialog", name="Command palette")
+    field = dialog.get_by_role("combobox")
+    selected = dialog.get_by_role("option", selected=True)
+
+    def execute(query):
+        page.keyboard.press("Control+k")
+        field.fill(query)
+        expect(selected).to_have_count(1)
+        field.press("Enter")
+        expect(dialog).to_be_hidden()
+
+    expect(page.locator("#details h3")).to_have_text("Review the bot pilot")
+    page.locator("#left").focus()
+    page.keyboard.press("Control+Shift+p")
+    expect(field).to_be_focused()
+    expect(selected).to_contain_text("Harbor Desk")
+    field.press("ArrowUp")
+    expect(selected).to_be_in_viewport()
+    assert selected.get_attribute("id") == field.get_attribute("aria-activedescendant")
+    assert selected.get_attribute("id") == dialog.get_by_role("option").last.get_attribute("id")
+    field.press("ArrowDown")
+    expect(selected).to_contain_text("Harbor Desk")
+    field.press("ArrowDown")
+    expect(selected).to_contain_text("Moonrockz")
+    expect(field).to_be_focused()
+    field.fill("nothing-matches-this")
+    field.press("Enter")
+    expect(dialog.get_by_role("status")).to_have_text("No command found.")
+    assert field.get_attribute("aria-activedescendant") is None
+    field.press("Escape")
+    expect(page.locator("#left")).to_be_focused()
+
+    page.locator("#find").click()
+    dialog.get_by_role("button", name="Commands", exact=False).click()
+    expect(dialog.get_by_role("group", name="Projects", exact=True)).to_have_count(0)
+    expect(field).to_be_focused()
+    field.fill("> View: toggle inspector")
+    field.press("Enter")
+    expect(page.locator("#details")).to_be_hidden()
+    execute("@first reply report")
+    expect(page.locator("#details h3")).to_have_text("First reply report")
+    execute("pref: contrast high")
+    expect(page.locator("html")).to_have_attribute("data-contrast", "high")
+    execute("view: show list")
+    expect(page.locator("#rows")).to_be_visible()
+    execute("workspace: view json")
+    expect(page.locator("#modal")).to_be_visible()
+    page.locator("#close").click()
+    execute("> policy.check")
+    expect(page.locator("#findings article")).to_be_visible()
+    execute("#missing-owner")
+    expect(page.locator("#findings article")).to_be_focused()
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator("#quickFind").click()
+    field.fill("@first reply report")
+    expect(dialog.get_by_role("option")).to_have_count(0)
+    dialog.get_by_role("button", name="View:").click()
+    expect(selected).to_contain_text("Impact")
+    assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+    selected.click()
+    expect(page.locator("#result")).to_be_visible()
+    page.keyboard.press("Meta+Shift+p")
+    expect(field).to_be_focused()
+    field.fill("> nav:")
+    field.press("ArrowDown")
+    field.press("Enter")
+    expect(page.locator("#knowledge")).to_have_attribute("aria-current", "page")
+
+
 def appearance(page):
     root = page.locator("html")
     expect(root).to_have_attribute("data-scheme", "moonrockz")
@@ -154,8 +225,8 @@ def examples(page):
             continue
         if tool["namespace"] == "impact":
             expect(page.locator("#actions")).to_contain_text(tool["ui_action"])
-        expect(page.locator("dialog")).to_contain_text(tool["ui_action"])
-        expect(page.locator("dialog")).to_contain_text(tool["id"])
+        expect(page.locator("#modal")).to_contain_text(tool["ui_action"])
+        expect(page.locator("#modal")).to_contain_text(tool["id"])
     page.locator("#close").click()
     # One root is a dependent of the other. The graph must still lay out all terms.
     page.locator("#right").fill("First reply report")
@@ -351,8 +422,10 @@ if __name__ == "__main__":
         with session(browser) as page:
             navigation(page)
         with session(browser) as page:
+            command_palette(page)
+        with session(browser) as page:
             appearance(page)
         custom(browser)
         custom_policies(browser)
         browser.close()
-    print("Shell, themes, impact and policy explorers passed in Chrome")
+    print("Shell, command palette, themes, impact and policy explorers passed in Chrome")
