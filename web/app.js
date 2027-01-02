@@ -62,9 +62,9 @@ function button(text, click, cls = '') {
 function modal(title, ...children) {
   $('dialogTitle').textContent = title
   $('content').replaceChildren(...children)
-  document.querySelector('dialog').showModal()
+  $('modal').showModal()
 }
-$('close').onclick = () => document.querySelector('dialog').close()
+$('close').onclick = () => $('modal').close()
 const pretty = (data) => el('pre', JSON.stringify(data, null, 2))
 function fold(title, data) {
   const details = el('details')
@@ -161,7 +161,7 @@ function showRegistry() {
         button(
           'Open ' + t.ui_action,
           () => {
-            document.querySelector('dialog').close()
+            $('modal').close()
             activate(t)
           },
           'primary',
@@ -208,6 +208,7 @@ function activate(next) {
   else clear('Enter ' + (compare() ? 'two terms' : 'a term') + ' from the selected folders to begin.')
 }
 function clear(message, error = false) {
+  workspaceShell?.setTargets([])
   workspaceShell?.updatePanel(error ? [message] : [], [])
   revision++
   $('run').disabled = false
@@ -295,6 +296,20 @@ function renderPolicy(report) {
     $('severity').append(chip)
   }
   filter('All')
+  workspaceShell.setTargets(
+    findings.map((finding, index) => ({
+      title: finding.rule,
+      detail: locationOf(finding),
+      glyph: 'file',
+      run() {
+        filter('All')
+        const card = $('findings').children[index]
+        card.tabIndex = -1
+        card.focus()
+        card.scrollIntoView({ block: 'center' })
+      },
+    })),
+  )
 }
 
 // Keep every reported path for the inspector, even when the map merges nodes by IRI.
@@ -390,6 +405,15 @@ function render() {
   scale = 1
   setView(values.length <= 50 && window.innerWidth > 720)
   select(selected)
+  workspaceShell.setTargets(
+    values.map((node) => ({
+      title: node.term.label,
+      detail: node.term.iri,
+      glyph: 'graph',
+      run: () => inspect(node),
+    })),
+    '@',
+  )
 }
 
 function setView(graph) {

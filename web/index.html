@@ -32,7 +32,7 @@
             <i data-icon="panel"></i>
           </button>
         </div>
-        <button id="find"><i data-icon="search"></i>Find…<kbd>⌘K</kbd></button>
+        <button id="find" aria-haspopup="dialog"><i data-icon="search"></i>Command palette<kbd>⌘K</kbd></button>
         <h3>Projects</h3>
         <div id="projects"></div>
         <div class="spacer"></div>
@@ -62,7 +62,7 @@
             <i data-icon="folder"></i><span id="rootCount">Folders</span>
           </button>
           <div class="spacer"></div>
-          <button id="quickFind" title="Find" aria-label="Find"><i data-icon="search"></i></button>
+          <button id="quickFind" aria-label="Command palette" aria-haspopup="dialog"><i data-icon="search"></i></button>
           <button id="zen" aria-pressed="false" title="Toggle Zen mode" aria-label="Zen">
             <i data-icon="fit"></i><span>Zen</span>
           </button>
@@ -252,12 +252,34 @@
       <span>Browser</span>
       <span>Blood</span>
     </footer>
-    <dialog>
+    <dialog id="modal" aria-labelledby="dialogTitle">
       <div class="row">
         <h2 id="dialogTitle"></h2>
         <button id="close" aria-label="Close"><i data-icon="x"></i></button>
       </div>
       <div id="content"></div>
+    </dialog>
+    <dialog id="palette" aria-label="Command palette" closedby="any">
+      <div class="row">
+        <i data-icon="search"></i>
+        <input id="paletteField" role="combobox" aria-label="Find a project or a command"
+          aria-controls="paletteList" aria-autocomplete="list" aria-expanded="true"
+          placeholder="Find a project or command…"
+          autocomplete="off" autocapitalize="off" spellcheck="false" autofocus />
+        <button id="dismissPalette" aria-label="Close command palette">Esc</button>
+      </div>
+      <div id="paletteModes" role="group" aria-label="Palette mode prefixes">
+        <button value=">"><code>&gt;</code> Commands</button>
+        <button value="@"><code>@</code> Symbols</button>
+        <button value="#"><code>#</code> Docs</button>
+        <button value="Preferences:"><code>Preferences:</code></button>
+        <button value="View:"><code>View:</code></button>
+      </div>
+      <div id="paletteList" role="listbox" aria-label="Projects and commands" tabindex="-1"></div>
+      <p id="paletteEmpty" role="status"></p>
+      <div id="paletteKeys" aria-hidden="true">
+        <kbd>↑ ↓</kbd> Navigate <kbd>Enter</kbd> Select
+      </div>
     </dialog>
     <div id="toast" role="status" hidden></div>
   </body>

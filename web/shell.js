@@ -1,6 +1,6 @@
 import { preference } from './theme.js'
 
-export function shell({ $, el, button, icon, modal }, catalog, activate, chooseWorkspace) {
+export function shell({ $, el, button, icon }, catalog, activate, chooseWorkspace) {
   const root = document.documentElement
   const sidebar = preference(
     'primary-sidebar',
@@ -97,7 +97,8 @@ export function shell({ $, el, button, icon, modal }, catalog, activate, chooseW
   $('back').onclick = () => go(-1)
   $('forward').onclick = () => go(1)
 
-  const commands = []
+  const projects = []
+  const tools = []
   function entry(title, detail, glyph, action) {
     const link = button('', action, 'entry')
     const text = el('span', title)
@@ -121,60 +122,87 @@ export function shell({ $, el, button, icon, modal }, catalog, activate, chooseW
     $('projects').append(entry(...args))
     $('projects').lastChild.value = project.name
     $('homeProjects').append(entry(...args))
-    commands.push(args)
+    projects.push({ title: project.name, detail: args[1], glyph: 'folder', run: action })
   }
   for (const { tool } of catalog.tools) {
     const open = () => activate(tool)
-    commands.push([tool.ui_action, tool.id, 'terminal', open])
+    tools.push({
+      category: 'Workspace',
+      title: tool.ui_action,
+      detail: tool.id,
+      glyph: 'terminal',
+      run: open,
+    })
     $('homeTools').append(entry(tool.ui_action, tool.description, 'terminal', open))
   }
-  commands.push(
-    ['Tool registry', 'Inspect command contracts', 'grid', () => $('tools').click()],
-    ['Appearance & Layout', 'Settings', 'settings', () => show('settings')],
-  )
-  function find() {
-    const input = el('input')
-    input.placeholder = 'Find a project, tool or setting…'
-    input.setAttribute('aria-label', 'Find')
-    const results = el('div', '', 'matches')
-    function search() {
-      results.replaceChildren()
-      for (const [title, detail, glyph, open] of commands) {
-        if (!(title + ' ' + detail).toLowerCase().includes(input.value.trim().toLowerCase())) continue
-        results.append(
-          entry(title, detail, glyph, () => {
-            $('close').click()
-            open()
-          }),
-        )
+  // Reuse the same controls as the visible shell, including their availability.
+  function commands() {
+    const items = []
+    function control(category, title, glyph, id, shortcut, keywords) {
+      const target = $(id)
+      if (target.disabled) return
+      items.push({ category, title, glyph, shortcut, keywords, run: () => target.click() })
+    }
+    control('Navigation', 'Home', 'home', 'home', '1')
+    control('Navigation', 'Knowledge', 'book', 'knowledge', '5')
+    control('Navigation', 'Go Back', 'back', 'back')
+    control('Navigation', 'Go Forward', 'forward', 'forward')
+    control('View', 'Impact', 'graph', 'impact')
+    control('View', 'Policies', 'shield', 'policies')
+    items.push(...tools)
+    control('Workspace', 'Tool registry', 'grid', 'tools')
+    control('Workspace', 'Selected folders', 'folder', 'roots')
+    control('Preferences', 'Open Settings', 'settings', 'settings', '', 'appearance layout theme contrast')
+    control('Preferences', 'Cycle Appearance', 'monitor', 'appearance', '', 'light dark system')
+    for (const [group, label] of [
+      ['schemes', 'Color Scheme'],
+      ['modes', 'Appearance'],
+      ['contrast', 'Contrast'],
+    ]) {
+      for (const option of $(group).children) {
+        items.push({
+          category: 'Preferences',
+          title: label + ' · ' + option.textContent,
+          glyph: 'settings',
+          run: () => option.click(),
+        })
       }
-      if (!results.children.length) results.append(el('p', 'No matches.'))
     }
-    input.oninput = search
-    input.onkeydown = (event) => {
-      const first = results.querySelector('button')
-      if (event.key === 'Enter') {
-        // Closing a dialog restores focus. Do not also activate the restored button.
-        event.preventDefault()
-        first?.click()
+    if (!$('workbench').hidden) {
+      control('View', 'Toggle Zen Mode', 'fit', 'zen')
+      if (!root.classList.contains('zen')) {
+        control('View', 'Toggle Inspector', 'inspector', 'inspector')
+        if (matchMedia('(min-width:1101px)').matches)
+          control(
+            'View',
+            'Toggle Primary Sidebar',
+            'panel',
+            root.dataset.sidebar === 'hidden' ? 'expand' : 'collapse',
+          )
+        if (matchMedia('(min-width:761px)').matches) {
+          control('Diagnostics', 'Toggle Problems', 'alert', 'problems')
+          control('Diagnostics', 'Toggle Diagnostics', 'pulse', 'logs')
+        }
       }
-      if (event.key === 'ArrowDown') first?.focus()
+      if (!$('result').hidden) {
+        control('View', 'Show Graph', 'graph', 'graph')
+        control('View', 'Show List', 'list', 'list')
+      }
+      if (!$('json').hidden) {
+        control('Workspace', 'View JSON', 'code', 'json')
+        control('Workspace', 'Copy CLI', 'terminal', 'copy')
+      }
     }
-    results.onkeydown = (event) => {
-      if (event.key === 'ArrowDown') event.target.nextElementSibling?.focus()
-      if (event.key === 'ArrowUp') (event.target.previousElementSibling ?? input).focus()
-    }
-    search()
-    modal('Find', input, results)
-    input.focus()
+    return items
   }
-  $('find').onclick = $('quickFind').onclick = find
-  if (!navigator.platform.includes('Mac')) document.querySelector('kbd').textContent = 'Ctrl K'
+
+  const palette = commandPalette({ $, el, icon }, projects, commands, () => show('knowledge'))
   document.addEventListener('keydown', (event) => {
-    if (document.querySelector('dialog').open) return
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    if (event.isComposing || document.querySelector('dialog[open]')) return
+    const shortcut = event.key.toLowerCase() === (event.shiftKey ? 'p' : 'k')
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && shortcut) {
       event.preventDefault()
-      find()
+      if (!event.repeat) palette.open()
       return
     }
     if (event.key === 'Escape') {
@@ -187,5 +215,146 @@ export function shell({ $, el, button, icon, modal }, catalog, activate, chooseW
     if (event.key === '1') show('home')
     if (event.key === '5') show('knowledge')
   })
-  return { visit, updatePanel }
+  return { visit, updatePanel, setTargets: palette.setTargets }
+}
+
+// Keep DOM focus in the combobox. Only the active descendant moves through the results.
+function commandPalette({ $, el, icon }, projects, commands, revealWorkspace) {
+  const dialog = $('palette')
+  const field = $('paletteField')
+  const list = $('paletteList')
+  const modes = $('paletteModes')
+  const mac = navigator.platform.includes('Mac')
+  const modifier = mac ? 'Meta' : 'Control'
+  $('find').querySelector('kbd').textContent = mac ? '⌘K' : 'Ctrl K'
+  for (const trigger of [$('find'), $('quickFind')]) {
+    trigger.title = 'Command palette (' + (mac ? '⌘K or ⌘⇧P' : 'Ctrl+K or Ctrl+Shift+P') + ')'
+    trigger.setAttribute('aria-keyshortcuts', modifier + '+k ' + modifier + '+Shift+p')
+    trigger.onclick = open
+  }
+  $('dismissPalette').onclick = () => dialog.close()
+  dialog.onclose = () => {
+    if (dialog.open) return
+    field.value = ''
+    list.replaceChildren()
+    options = []
+  }
+  let targets = []
+  let scope
+  let options
+  let active
+
+  function open() {
+    field.value = ''
+    dialog.showModal()
+    field.focus()
+    search()
+  }
+  function setTargets(items, prefix = '#') {
+    targets = items
+    scope = prefix
+    if (dialog.open) search()
+  }
+  function select(index, scroll = true) {
+    if (!options.length) return
+    options[active]?.row.setAttribute('aria-selected', 'false')
+    active = (index + options.length) % options.length
+    const { row } = options[active]
+    row.setAttribute('aria-selected', 'true')
+    field.setAttribute('aria-activedescendant', row.id)
+    if (scroll) row.scrollIntoView({ block: 'nearest' })
+  }
+  function choose(index) {
+    if (!options[index]) return
+    const { run, target } = options[index]
+    dialog.close()
+    if (target) revealWorkspace()
+    run()
+  }
+  function search() {
+    const query = field.value.trim().toLowerCase()
+    const prefix = query.match(/^[>@#]/)?.[0]
+    let term = prefix ? query.slice(1).trim() : query
+    let mode = prefix
+    const scoped = prefix === '@' || prefix === '#'
+    let actions = commands()
+    if (!scoped) {
+      const head = term.split(':', 1)[0].trim()
+      const aliases = { pref: 'preferences', nav: 'navigation', diag: 'diagnostics', project: 'workspace' }
+      const category = aliases[head] ?? head
+      if (term.includes(':') && actions.some((item) => item.category.toLowerCase() === category)) {
+        mode = category + ':'
+        term = term.slice(term.indexOf(':') + 1).trim()
+        actions = actions.filter((item) => item.category.toLowerCase() === category)
+      }
+    }
+    for (const chip of modes.children) chip.setAttribute('aria-pressed', chip.value.toLowerCase() === mode)
+    const words = term.split(/\s+/)
+    list.replaceChildren()
+    field.removeAttribute('aria-activedescendant')
+    options = []
+    active = -1
+    function group(name, items) {
+      const section = el('div', '', items === projects ? 'paletteProjects' : '')
+      section.setAttribute('role', 'group')
+      section.setAttribute('aria-label', name)
+      section.append(el('div', name, 'paletteHeading'))
+      for (const item of items) {
+        const { title, detail, glyph, category, keywords, shortcut, run } = item
+        const text = [category, title, detail, keywords].join(' ').toLowerCase()
+        if (!words.every((word) => text.includes(word))) continue
+        const index = options.length
+        const row = el('div', '', 'paletteOption')
+        row.id = 'paletteOption-' + index
+        row.setAttribute('role', 'option')
+        row.setAttribute('aria-selected', 'false')
+        row.append(icon(glyph))
+        const label = el('span')
+        if (category) label.append(el('strong', category + ':'), ' ')
+        label.append(title)
+        if (detail) label.append(el('small', detail))
+        row.append(label)
+        if (shortcut) row.append(el('kbd', shortcut))
+        row.onmousemove = (event) => {
+          if (event.movementX || event.movementY) select(index, false)
+        }
+        row.onclick = () => choose(index)
+        options.push({ row, run, target: scoped })
+        section.append(row)
+      }
+      if (section.children.length > 1) list.append(section)
+    }
+    if (!mode) group('Projects', projects)
+    if (!scoped) group('Commands', actions)
+    else if (mode === scope) group(mode === '@' ? 'Symbols & Concepts' : 'Documents', targets)
+    $('paletteEmpty').textContent = options.length
+      ? ''
+      : mode === '@'
+        ? 'No symbols found. Search terms in an Impact result.'
+        : mode === '#'
+          ? 'No documents found. Search documents in policy findings.'
+          : 'No command found.'
+    list.scrollTop = 0
+    select(0)
+  }
+  field.oninput = search
+  field.onkeydown = (event) => {
+    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      if (!event.repeat) choose(active)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      select(active + (event.key === 'ArrowDown' ? 1 : -1))
+    }
+  }
+  list.onmousedown = (event) => event.preventDefault()
+  for (const chip of modes.children) {
+    chip.onclick = () => {
+      field.value = chip.getAttribute('aria-pressed') === 'true' ? '' : chip.value + ' '
+      field.focus()
+      search()
+    }
+  }
+  return { open, setTargets }
 }
