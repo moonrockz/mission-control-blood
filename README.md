@@ -350,6 +350,7 @@ selected folders. The [command checks](kb/evidence/command-contracts.md)
 record the original CLI coverage. The [impact](kb/evidence/impact-explorer.md)
 and [policy](kb/evidence/policy-explorer.md) explorer checks cover both interfaces.
 Reading plans and inspecting saved check results offline remain proposed work.
+So does [recovering from a stuck session](kb/requirements/instance-recovery.md), which the suite requires of every implementation.
 The suite keeps both plans and their shared milestones together. This repository owns the [implementation evidence](kb/evidence/harbor-desk.md).
 
 ## Continuous integration
