@@ -1,0 +1,151 @@
+namespace mission_control
+
+priv const HOST_ROOT: str = "examples/moonrockz/moon-lander-blood"
+priv const CLI_ROOT: str = "examples/moonrockz/mission-control-blood"
+priv const HOST_IRI: str = "https://moonrockz.github.io/moon-lander-blood#"
+priv const CLI_IRI: str = "https://moonrockz.github.io/mission-control-blood#"
+priv const CHECKS: str = ".mission-control/impact/checks.ttl"
+
+priv fn failure(args: [str]) -> str needs { std.r#test.Asserts, std.sys.Fs } fails { std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        assert run(args) == 1
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        std.sys.Stdio.Capture.stderr_text()?
+    }
+}
+
+test "two host contracts reach the same upgrade review through distinct consumer checks" {
+    provide { std.sys.SystemFs } {
+        let text = success(["compare", HOST_ROOT, "--with", CLI_ROOT, "Host failures", "Successful completion"])?
+        assert text.contains("Diagnostic check -> Review the host upgrade  [shared]")
+        assert text.contains("JSON output check -> Review the host upgrade  [shared]")
+        assert text.contains("$CLI_ROOT/$CHECKS:6")
+        let json = success(["compare", CLI_ROOT, "--with", HOST_ROOT, "Host failures", "Successful completion", "--json"])?
+        let reports = std.json.decode<Vec<Report>>(json)?
+        assert reports[0].root.iri == "${HOST_IRI}failures"
+        assert reports[1].root.iri == "${HOST_IRI}completed"
+        assert results(reports[0]) == ["${CLI_IRI}diagnostic", "${CLI_IRI}upgrade"]
+        assert results(reports[1]) == ["${CLI_IRI}json", "${CLI_IRI}upgrade"]
+        for report in reports {
+            assert !report.effects[0].shared
+            assert report.effects[1].shared
+            let step = report.effects[1].path[1]
+            assert step.root == CLI_ROOT && step.source == CHECKS && step.line == 7
+        }
+    }
+}
+
+test "explain follows the review back to host definitions and distinguishes a missing definition" {
+    provide { std.sys.SystemFs } {
+        let text = success(["explain", CLI_ROOT, "--with", HOST_ROOT, "Review the host upgrade"])?
+        assert text.contains("No definition in the selected inputs.")
+        assert text.contains("Depends on Successful completion  <${HOST_IRI}completed>")
+        assert text.contains("Shutdown hooks can still fail.")
+        assert text.contains("$HOST_ROOT/$TERMS:8")
+        let json = success(["explain", HOST_ROOT, "--with", CLI_ROOT, "${CLI_IRI}upgrade", "--json"])?
+        let entries = std.json.decode<Vec<Entry>>(json)?
+        assert entries.len() == 5
+        assert entries[0].definitions.is_empty()
+        assert entries[2].term.iri == "${CLI_IRI}json"
+        assert entries[2].definitions[0].root == CLI_ROOT
+        assert entries[2].definitions[0].source == TERMS
+        assert entries[2].dependencies[0].value == entries[4].term.iri
+        let definition = entries[4].definitions[0]
+        assert definition.root == HOST_ROOT && definition.source == TERMS
+        assert definition.line == 8 && definition.language == "en"
+        assert definition.value.contains("without requesting a stop")
+    }
+}
+
+test "adding a dependency to the consumer makes only the JSON check newly shared" {
+    let checks = provide { std.sys.SystemFs } { std.sys.Fs.read_text("$CLI_ROOT/$CHECKS")? }
+    let terms = provide { std.sys.SystemFs } { std.sys.Fs.read_text("$HOST_ROOT/$TERMS")? }
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("lib/.mission-control/dictionary")?
+        std.sys.Fs.make_dir_all("app/.mission-control/impact")?
+        std.sys.write_text("lib/$TERMS", terms)?
+        std.sys.write_text("app/$CHECKS", "$checks\nlocal:json mc:depends-on host:failures .")?
+        let json = success(["compare", "lib", "--with", "app", "Host failures", "Successful completion", "--json"])?
+        let reports = std.json.decode<Vec<Report>>(json)?
+        assert results(reports[0]) == ["${CLI_IRI}diagnostic", "${CLI_IRI}json", "${CLI_IRI}upgrade"]
+        assert !reports[0].effects[0].shared
+        assert reports[0].effects[1].shared
+        assert reports[0].effects[2].shared
+        assert results(reports[1]) == ["${CLI_IRI}json", "${CLI_IRI}upgrade"]
+        for effect in reports[1].effects { assert effect.shared }
+    }
+}
+
+test "identical paths and labels stay distinct and unselected roots stay out" {
+    provide { std.sys.MemFs } {
+        for root in ["a", "b", "c", "unselected"] {
+            std.sys.Fs.make_dir_all("$root/.mission-control/impact")?
+        }
+        std.sys.write_text("unselected/$CHECKS", "invalid")?
+        std.sys.write_text("a/$CHECKS", "@prefix x: <urn:a:> .\nx:term <$LABEL> \"Done\" ; <$DEFINITION> \"Host completed\" .")?
+        std.sys.write_text("b/$CHECKS", "@prefix x: <urn:b:> .\nx:term <$LABEL> \"Done\" .\nx:check <$DEPENDS> <urn:a:term> .")?
+        std.sys.write_text("c/$CHECKS", "<urn:review> <$DEPENDS> <urn:b:check> .")?
+        assert failure(["compare", "a", "--with", "b", "Done", "urn:b:term"])?.contains("Ambiguous label")
+        let json = success(["compare", "a", "--with", "b", "--with", "c", "urn:a:term", "urn:b:term", "--json"])?
+        let reports = std.json.decode<Vec<Report>>(json)?
+        assert reports[1].effects.is_empty()
+        let path = reports[0].effects[1].path
+        assert path[0].root == "b" && path[0].source == CHECKS && path[0].line == 3
+        assert path[1].root == "c" && path[1].source == CHECKS && path[1].line == 1
+        let text = success(["explain", "a", "--with", "b", "--with", "c", "urn:review"])?
+        assert text.contains("Host completed  [a/$CHECKS:2]")
+        assert !text.contains("urn:b:term")
+    }
+}
+
+test "extensions keep their expanded predicates and language without adding edges" {
+    let graph = Graph {}
+    parse(mut graph, "a", TERMS, "<urn:x> <urn:custom:depends-on> <urn:unrelated> ; <urn:note> \"Hola\"@es ; <$DEPENDS> <urn:y> .\n<urn:y> <$DEPENDS> <urn:x> .")?
+    let entries = explain(graph, "urn:x")?
+    assert entries.len() == 2
+    assert entries[0].dependencies.len() == 1
+    assert entries[1].dependencies[0].value == "urn:x"
+    let extra = entries[0].annotations
+    assert extra[0].predicate == "urn:custom:depends-on" && !extra[0].literal
+    assert extra[0].value == "urn:unrelated"
+    assert extra[1].literal && extra[1].value == "Hola" && extra[1].language == "es"
+}
+
+test "a bad additional root cannot produce a partial report" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("ok/.mission-control/dictionary")?
+        std.sys.write_text("ok/$TERMS", "@prefix t: <urn:> . t:a <$LABEL> \"A\" . t:b <$LABEL> \"B\" .")?
+        assert success(["explain", "ok", "A"])?.contains("No definition")
+        let args = ["compare", "ok", "--with", "bad", "A", "B", "--json"]
+        assert failure(args)?.contains("bad/.mission-control")
+        std.sys.Fs.make_dir_all("bad/.mission-control/dictionary")?
+        assert failure(args)?.contains("No dictionary or impact")
+        std.sys.write_text("bad/$TERMS", "t:c <$LABEL> \"C\" .")?
+        assert failure(args)?.contains("bad/$TERMS:1: Undeclared prefix")
+        assert failure(["explain", "ok", "--with", "bad", "A", "--json"])?.contains("bad/$TERMS:1")
+    }
+}
+
+test "Morphir version dispatch and the V4 codec contribute to the same reader" {
+    provide { std.sys.SystemFs } {
+        let json = success(["compare", "examples/morphir/spec", "--with", "examples/morphir/moonbit",
+            "IR format version", "V4 JSON profile", "--json"])?
+        let reports = std.json.decode<Vec<Report>>(json)?
+        let base = "https://moonrockz.github.io/examples/morphir#"
+        assert results(reports[0]) == ["${base}dispatch", "${base}read"]
+        assert results(reports[1]) == ["${base}decode", "${base}read"]
+        for report in reports {
+            assert !report.effects[0].shared && report.effects[1].shared
+        }
+    }
+}
+
+test "invalid root selections and misplaced flags fail before reading files" {
+    provide { std.sys.MemFs } {
+        assert failure(["compare", "absent", "--with", "absent", "A", "B"])?.contains("Repeated input root")
+        assert failure(["compare", "absent", "--with", " ", "A", "B"])?.contains("nonblank")
+        assert failure(["compare", "absent", "--with", "A", "B"])?.contains("Usage:")
+        assert failure(["explain", "absent", "--json"])?.contains("after the term")
+        assert failure(["explain", "absent", "--with"])?.contains("Usage:")
+    }
+}

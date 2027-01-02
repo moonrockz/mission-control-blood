@@ -1,0 +1,8 @@
+@prefix local: <https://moonrockz.github.io/moon-lander-blood#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+local:failures skos:prefLabel "Host failures"@en ;
+    skos:definition "Failures recorded during preparation, service hooks or command execution."@en .
+
+local:completed skos:prefLabel "Successful completion"@en ;
+    skos:definition "The command returned successfully without requesting a stop. Shutdown hooks can still fail."@en .

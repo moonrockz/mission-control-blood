@@ -1,0 +1,119 @@
+namespace mission_control
+
+priv const TOOL_HELP: str = "Usage: mission_control tool list [--json]\n       mission_control tool describe ID [--json]\n       mission_control tool call ID --json-arg JSON\n\nList or describe local tools without opening a workspace. Call returns JSON.\n"
+
+@derive(Copy)
+priv enum Format { Text, Json }
+
+priv enum Action { Invoke(Request), List, Describe(Handler), Help(str) }
+
+priv struct Session {
+    action: Action,
+    format: Format = .Text,
+    output: str = "",
+    problem: Option<Problem> = .None,
+}
+
+priv fn help_text() -> str {
+    let text = "Usage: mission_control impact COMMAND ...\n\n"
+    text.push(render_tools(.Text))
+    text.push("\nUse exact labels or full IRIs. The aliases compare and explain still work.\n\n")
+    text.push(TOOL_HELP)
+    text
+}
+
+priv fn help_flag(value: str) -> bool { value == "--help" || value == "-h" }
+
+priv fn prepare_tool(args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
+    if args.len() == 1 && help_flag(args[0]) { return .Ok(.{ action: .Help(TOOL_HELP) }) }
+    if args.is_empty() { return .Err(.Usage(TOOL_HELP)) }
+    if args.len() == 2 && help_flag(args[1]) && (args[0] == "list" || args[0] == "describe" || args[0] == "call") {
+        return .Ok(.{ action: .Help(TOOL_HELP) })
+    }
+    let json = args[args.len() - 1] == "--json"
+    let format: Format = if json { .Json } else { .Text }
+    let n = if json { args.len() - 1 } else { args.len() }
+    if args[0] == "list" && n == 1 { return .Ok(.{ action: .List, format }) }
+    let call = args[0] == "call" && args.len() == 4 && args[2] == "--json-arg"
+    if !call && !(args[0] == "describe" && n == 2) { return .Err(.Usage(TOOL_HELP)) }
+    let handler = lookup(args[1]) catch {
+        Problem { message, .. } => return .Err(.Usage(message))
+    }
+    if !call { return .Ok(.{ action: .Describe(handler), format }) }
+    let request = handler.decode(args[3]) catch {
+        Problem { message, .. } => return .Err(.Usage(message))
+    }
+    .Ok(.{ action: .Invoke(request), format: .Json })
+}
+
+priv fn prepare_impact(handler: Handler, args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
+    if args.len() == 1 && help_flag(args[0]) { return .Ok(.{ action: .Describe(handler) }) }
+    if args.is_empty() { return .Err(.Usage(help_text())) }
+    let roots: Vec<str> = [args[0].clone()]
+    let i = 1u64
+    while i + 1 < args.len() && args[i] == "--with" {
+        roots.push(args[i + 1].clone())
+        i += 2
+    }
+    let width = match handler { .Compare => 2u64, .Explain => 1u64 }
+    let format: Format = if args.len() == i + width { .Text }
+        else if args.len() == i + width + 1 && args[i + width] == "--json" { .Json }
+        else { return .Err(.Usage(help_text())) }
+    let terms = args[i..i + width].to_vec()
+    if roots.contains("--with") || terms.contains("--with") { return .Err(.Usage(help_text())) }
+    if roots.contains("--json") || terms.contains("--json") {
+        return .Err(.Usage(match handler {
+            .Compare => "Place --json after the workspace and both labels or IRIs.",
+            .Explain => "Place --json after the term.",
+        }))
+    }
+    let request = match handler {
+        .Compare => Request.Compare(.{ roots, left: args[i].clone(), right: args[i + 1].clone() }),
+        .Explain => Request.Explain(.{ roots, start: args[i].clone() }),
+    }
+    .Ok(.{ action: .Invoke(request), format })
+}
+
+priv fn prepare(args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
+    if args.is_empty() || (args.len() == 1 && help_flag(args[0])) { return .Ok(.{ action: .Help(help_text()) }) }
+    if args[0] == "tool" { return prepare_tool(args[1..args.len()]) }
+    if args[0] == "impact" && args.len() == 2 && help_flag(args[1]) {
+        return .Ok(.{ action: .List })
+    }
+    for tool in registry() {
+        if args[0] == tool.alias { return prepare_impact(tool.handler, args[1..args.len()]) }
+        if args.len() >= 2 && "${args[0]} ${args[1]}" == tool.cli {
+            return prepare_impact(tool.handler, args[2..args.len()])
+        }
+    }
+    .Err(.Usage(help_text()))
+}
+
+priv fn execute(mut session: Session) -> Result<(), moon_lander.hosting.HostError> needs { std.sys.Fs } {
+    session.output = match session.action {
+        .Help(text) => text.clone(),
+        .List => render_tools(session.format),
+        .Describe(handler) => render_description(describe(handler), session.format),
+        .Invoke(request) => {
+            let reply = dispatch(request) catch {
+                Problem { code: .InvalidRequest, message } => return .Err(.Usage(message)),
+                problem => {
+                    let message = problem.message.clone()
+                    session.problem = .Some(move problem)
+                    return .Err(.Application(message))
+                },
+            }
+            match reply {
+                .Compared(reports) => match session.format {
+                    .Text => render(reports, request.roots().len() > 1),
+                    .Json => "${std.json.encode(reports)}\n",
+                },
+                .Explained(entries) => match session.format {
+                    .Text => render_entries(entries),
+                    .Json => "${std.json.encode(entries)}\n",
+                },
+            }
+        },
+    }
+    .Ok(())
+}

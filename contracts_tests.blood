@@ -1,0 +1,143 @@
+namespace mission_control
+
+// Check the registry against the handler type independently of the CLI parser.
+@derive(std.Json)
+priv struct HandlerSchema {
+    @std.Json(rename: "enum")
+    handlers: Vec<Handler>,
+}
+
+test "each handler has one tool ID and unambiguous CLI paths" {
+    let handlers = std.json.decode<HandlerSchema>(Handler.json_schema().encode())?.handlers
+    let tools = registry()
+    assert handlers.len() == tools.len()
+    let ids: Set<str> = Set.new()
+    let paths: Set<str> = Set.new()
+    for handler in handlers {
+        let spec = handler.spec()
+        assert ids.insert(spec.id.clone())
+        assert paths.insert(spec.cli.clone())
+        assert paths.insert(spec.alias.clone())
+        assert lookup(spec.id)? == handler
+        assert spec.handler == handler
+        assert spec.version == "0.1.0"
+        assert spec.namespace_name == "impact"
+        assert spec.cli == "impact ${spec.alias}"
+        assert spec.scope == "selected local roots"
+        assert spec.effect == "read-only" && spec.exposure == "local-only"
+        assert spec.ui_action is .None
+    }
+    assert lookup("impact.compare")? == .Compare
+    assert lookup("impact.explain")? == .Explain
+    assert (try lookup("compare")).is_err()
+}
+
+test "discovery works with an empty filesystem and both CLI paths share the same help" {
+    provide { std.sys.MemFs } {
+        let list = success(["tool", "list", "--json"])?
+        assert list == "${std.json.encode(registry())}\n"
+        assert success(["impact", "--help"])? == success(["tool", "list"])?
+        for spec in registry() {
+            let info = success(["tool", "describe", spec.id.clone()])?
+            assert info == success(["impact", spec.alias.clone(), "--help"])?
+            assert info == success([spec.alias.clone(), "-h"])?
+            assert info.contains(spec.id) && info.contains(spec.cli)
+            let json = success(["tool", "describe", spec.id.clone(), "--json"])?
+            let desc = std.json.decode<ToolDescription>(json)?
+            assert desc.tool.id == spec.id
+            assert desc.error_schema.encode() == Problem.json_schema().encode()
+            match spec.handler {
+                .Compare => {
+                    assert desc.input_schema.encode() == CompareRequest.json_schema().encode()
+                    assert desc.output_schema.encode() == Vec<Report>.json_schema().encode()
+                },
+                .Explain => {
+                    assert desc.input_schema.encode() == ExplainRequest.json_schema().encode()
+                    assert desc.output_schema.encode() == Vec<Entry>.json_schema().encode()
+                },
+            }
+        }
+        assert failure(["tool", "describe", "no.such.tool"])?.contains("Unknown tool")
+    }
+}
+
+test "typed comparison, canonical CLI, alias and tool call return the same Harbor Desk evidence" {
+    let input = CompareRequest { roots: [EXAMPLE], left: "Bot", right: "Human agent" }
+    provide { std.sys.SystemFs } {
+        let .Compared(reports) = dispatch(.Compare(input.clone()))? else { assert false; return }
+        assert !results(reports[0]).contains("${HD}premiumPromise")
+        assert results(reports[1]).contains("${HD}premiumPromise")
+        let expected = "${std.json.encode(reports)}\n"
+        assert success(["impact", "compare", EXAMPLE, "Bot", "Human agent", "--json"])? == expected
+        assert success(["compare", EXAMPLE, "Bot", "Human agent", "--json"])? == expected
+        assert success(["tool", "call", "impact.compare", "--json-arg", std.json.encode(input)])? == expected
+    }
+}
+
+test "typed explanation and both CLI routes preserve sources across roots" {
+    let input = ExplainRequest { roots: [CLI_ROOT, HOST_ROOT], start: "Review the host upgrade" }
+    provide { std.sys.SystemFs } {
+        let .Explained(entries) = dispatch(.Explain(input.clone()))? else { assert false; return }
+        assert entries[4].definitions[0].root == HOST_ROOT
+        let expected = "${std.json.encode(entries)}\n"
+        assert success(["impact", "explain", CLI_ROOT, "--with", HOST_ROOT, input.start.clone(), "--json"])? == expected
+        assert success(["explain", CLI_ROOT, "--with", HOST_ROOT, input.start.clone(), "--json"])? == expected
+        assert success(["tool", "call", "impact.explain", "--json-arg", std.json.encode(input)])? == expected
+    }
+}
+
+test "tool calls reject unknown IDs, mismatched requests and invalid roots before reading" {
+    provide { std.sys.MemFs } {
+        for payload in [
+            "{",
+            r#"{"roots":[],"start":"X"}"#,
+            r#"{"roots":["a","a"],"start":"X"}"#,
+            r#"{"roots":["a"],"start":" "}"#,
+            r#"{"roots":["a"],"left":"A","right":"B"}"#,
+            r#"{"roots":["a"],"start":"X","format":"text"}"#,
+        ] {
+            let err = failure(["tool", "call", "impact.explain", "--json-arg", payload.clone()])?
+            assert std.json.decode<Problem>(err)?.code == .InvalidRequest
+        }
+        let missing = failure(["tool", "call", "impact.missing", "--json-arg", "{}"])?
+        assert std.json.decode<Problem>(missing)?.message.contains("Unknown tool")
+        let invalid = try dispatch(.Compare(.{ roots: ["absent"], left: " ", right: "B" }))
+        assert invalid is .Err(problem) && problem.code == .InvalidRequest
+    }
+}
+
+test "typed and CLI failures carry the same category and leave stdout empty" {
+    provide { std.sys.MemFs } {
+        let input = ExplainRequest { roots: ["trial"], start: "X" }
+        let payload = std.json.encode(input)
+        let args = ["tool", "call", "impact.explain", "--json-arg", payload]
+        assert std.json.decode<Problem>(failure(args)?)?.code == .Input
+        std.sys.Fs.make_dir_all("trial/.mission-control/dictionary")?
+        std.sys.write_text("trial/$TERMS", "bad")?
+        assert std.json.decode<Problem>(failure(args)?)?.code == .InvalidData
+        std.sys.write_text("trial/$TERMS", "<urn:a> <$LABEL> \"X\" . <urn:b> <$LABEL> \"X\" .")?
+        assert std.json.decode<Problem>(failure(args)?)?.code == .AmbiguousTerm
+        std.sys.write_text("trial/$TERMS", "<urn:a> <$LABEL> \"Y\" .")?
+        let .Err(problem) = try dispatch(.Explain(input)) else { assert false; return }
+        assert problem.code == .UnknownTerm
+        let err = std.json.decode<Problem>(failure(args)?)?
+        assert err.code == problem.code && err.message == problem.message
+        assert failure(["impact", "explain", "trial", "X"])?.contains(err.message)
+    }
+}
+
+namespace mission_control.consumer
+
+// A second interface can inspect a contract and use its result without the CLI.
+test "the public contract is usable outside the command namespace with just a filesystem" {
+    let handler = mission_control.lookup("impact.compare")?
+    let description = mission_control.describe(handler)
+    assert description.tool.version == "0.1.0"
+    let request = mission_control.CompareRequest {
+        roots: ["examples/harbor-desk"], left: "Bot", right: "Human agent",
+    }
+    let reply = provide { std.sys.SystemFs } { mission_control.dispatch(.Compare(request))? }
+    let .Compared(reports) = reply else { assert false; return }
+    assert reports[0].root.label == "Bot"
+    assert reports[1].effects[3].path[1].line == 11
+}

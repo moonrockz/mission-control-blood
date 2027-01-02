@@ -1,0 +1,7 @@
+@prefix local: <https://moonrockz.github.io/mission-control-blood#> .
+@prefix host: <https://moonrockz.github.io/moon-lander-blood#> .
+@prefix mc: <https://moonrockz.github.io/mission-control#> .
+
+local:diagnostic mc:depends-on host:failures .
+local:json mc:depends-on host:completed .
+local:upgrade mc:depends-on local:diagnostic, local:json .

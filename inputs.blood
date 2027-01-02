@@ -1,0 +1,58 @@
+namespace mission_control
+
+/// Single-root compare requires both folders and uses workspace-relative paths.
+/// A selection can combine a library dictionary with a consumer's impact file.
+@derive(Copy, std.Eq)
+priv enum Inputs { Workspace, Selection }
+
+priv fn load_graph(roots: [str], mode: Inputs) -> Graph needs { std.sys.Fs } fails { Problem } {
+    let graph = Graph {}
+    for root in roots {
+        let base = std.path.join(root, ".mission-control")
+        let metadata = std.sys.Fs.stat(base) catch {
+            std.sys.IoError { .. } => {
+                if mode == .Workspace { fail Problem { code: .Input, message: "Cannot list $base/dictionary." } }
+                fail Problem { code: .Input, message: "Cannot inspect $base." }
+            }
+        }
+        if metadata.kind != .Dir { fail Problem { code: .Input, message: "Expected a directory at $base." } }
+        let dictionary = load_folder(mut graph, root, ".mission-control/dictionary", mode)?
+        let impact = load_folder(mut graph, root, ".mission-control/impact", mode)?
+        if !dictionary && !impact { fail Problem { code: .Input, message: "No dictionary or impact .ttl files in $base." } }
+    }
+    graph
+}
+
+priv fn load_folder(mut graph: Graph, root: str, dir: str, mode: Inputs) -> bool needs { std.sys.Fs } fails { Problem } {
+    let path = std.path.join(root, dir)
+    let info = std.sys.Fs.stat(path) catch {
+        std.sys.IoError { kind: .NotFound, .. } => {
+            if mode == .Selection { return false }
+            fail Problem { code: .Input, message: "Cannot list $path." }
+        },
+        std.sys.IoError { .. } => fail Problem { code: .Input, message: "Cannot inspect $path." },
+    }
+    if info.kind != .Dir { fail Problem { code: .Input, message: "Expected a directory at $path." } }
+    let entries = std.sys.Fs.list(path) catch {
+        std.sys.IoError { .. } => fail Problem { code: .Input, message: "Cannot list $path." }
+    }
+    let files: Vec<str> = Vec.new()
+    for entry in entries {
+        if entry.kind == .File && entry.name.ends_with(".ttl") { files.push(entry.name.clone()) }
+    }
+    if mode == .Workspace && files.is_empty() { fail Problem { code: .Input, message: "No .ttl files in $path." } }
+    files.sort()
+    let origin = if mode == .Workspace { "" } else { root.clone() }
+    for file in files {
+        let source = "$dir/$file"
+        let full = std.path.join(root, source)
+        let text = std.sys.Fs.read_text(full) catch {
+            std.sys.IoError { .. } => fail Problem { code: .Input, message: "Cannot read $full." },
+            std.Malformed { .. } => fail Problem { code: .InvalidData, message: "Invalid UTF-8 in $full." },
+        }
+        parse(mut graph, origin, source, text) catch {
+            Problem { code, message } => fail Problem { code, message: "$root/$message" }
+        }
+    }
+    !files.is_empty()
+}

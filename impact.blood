@@ -1,38 +1,40 @@
 namespace mission_control
 
-priv struct Problem { message: str }
-
 priv struct Edge {
     subject: str,
+    root: str,
     source: str,
     line: u64,
 }
 
 priv struct Graph {
     labels: Map<str, str> = Map.new(),
+    statements: Map<str, Vec<Statement>> = Map.new(),
     dependents: Map<str, Vec<Edge>> = Map.new(),
 }
 
-@derive(std.Json)
-priv struct Term { iri: str, label: str }
+@derive(std.Json, std.JsonSchema)
+pub struct Term { pub iri: str, pub label: str }
 
-@derive(std.Json)
-priv struct Step {
-    subject: Term,
-    source: str,
-    line: u64,
+@derive(std.Json, std.JsonSchema)
+pub struct Step {
+    pub subject: Term,
+    @std.Json(omit_empty: true)
+    pub root: str = "",
+    pub source: str,
+    pub line: u64,
 }
 
-@derive(std.Json)
-priv struct Effect {
-    path: Vec<Step>,
-    shared: bool = false,
+@derive(std.Json, std.JsonSchema)
+pub struct Effect {
+    pub path: Vec<Step>,
+    pub shared: bool = false,
 }
 
-@derive(std.Json)
-priv struct Report {
-    root: Term,
-    effects: Vec<Effect> = Vec.new(),
+@derive(std.Json, std.JsonSchema)
+pub struct Report {
+    pub root: Term,
+    pub effects: Vec<Effect> = Vec.new(),
 }
 
 priv fn term(graph: Graph, iri: str) -> Term {
@@ -45,12 +47,12 @@ priv fn resolve(graph: Graph, query: str) -> Term fails { Problem } {
     for iri in graph.labels.keys_view() {
         if (graph.labels.get(iri) ?? "") == query {
             if found is .Some(first) {
-                fail Problem { message: "Ambiguous label '${query}'. Use a full IRI such as ${first} or ${iri}." }
+                fail Problem { code: .AmbiguousTerm, message: "Ambiguous label '${query}'. Use a full IRI such as ${first} or ${iri}." }
             }
             found = .Some(iri.clone())
         }
     }
-    let .Some(id) = found else { fail Problem { message: "Unknown identifier or label '${query}'." } }
+    let .Some(id) = found else { fail Problem { code: .UnknownTerm, message: "Unknown identifier or label '${query}'." } }
     term(graph, id)
 }
 
@@ -69,7 +71,7 @@ priv fn trace(graph: Graph, move root: Term) -> Report {
             for edge in edges {
                 if seen.insert(edge.subject.clone()) {
                     let path = prefix.clone()
-                    path.push(Step { subject: term(graph, edge.subject), source: edge.source.clone(), line: edge.line })
+                    path.push(Step { subject: term(graph, edge.subject), root: edge.root.clone(), source: edge.source.clone(), line: edge.line })
                     report.effects.push(Effect { path })
                 }
             }

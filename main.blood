@@ -1,107 +1,6 @@
 namespace mission_control
 
-priv const HELP: str = "Usage: mission_control compare WORKSPACE LEFT RIGHT [--json]\n\nChoose exact labels or full IRIs. Each arrow leads to a dependent.\nExample: mission_control compare examples/harbor-desk Bot 'Human agent'\n"
-
-priv fn load_workspace(root: str) -> Graph needs { std.sys.Fs } fails { Problem } {
-    let graph = Graph {}
-    for folder in ["dictionary", "impact"] {
-        let dir = ".mission-control/$folder"
-        let path = std.path.join(root, dir)
-        let entries = std.sys.Fs.list(path) catch {
-            std.sys.IoError { .. } => fail Problem { message: "Cannot list $path." }
-        }
-        let files: Vec<str> = Vec.new()
-        for entry in entries {
-            if entry.kind == .File && entry.name.ends_with(".ttl") { files.push(entry.name.clone()) }
-        }
-        if files.is_empty() { fail Problem { message: "No .ttl files in $path." } }
-        files.sort()
-        for file in files {
-            let source = "$dir/$file"
-            let full = std.path.join(root, source)
-            let text = std.sys.Fs.read_text(full) catch {
-                std.sys.IoError { .. } => fail Problem { message: "Cannot read $full." },
-                std.Malformed { .. } => fail Problem { message: "Invalid UTF-8 in $full." },
-            }
-            parse(mut graph, source, text)?
-        }
-    }
-    graph
-}
-
-priv fn render(reports: Vec<Report>) -> str {
-    let out = "Each arrow points to a dependent. [shared] means both starting points reach it.\n"
-    for report in reports {
-        out.push("\n${report.root.label}\n")
-        if report.effects.is_empty() { out.push("  No declared dependents.\n") }
-        for effect in report.effects {
-            out.push("  ")
-            for step in effect.path { out.push(" -> ${step.subject.label}") }
-            if effect.shared { out.push("  [shared]") }
-            out.push("\n")
-        }
-    }
-    out
-}
-
-priv struct Compare { left: str, right: str }
-
-priv fn validate_compare(root: str, request: Compare) -> Option<moon_lander.mediator.Rejected> {
-    if root.trim().is_empty() || request.left.trim().is_empty() || request.right.trim().is_empty() {
-        return .Some(moon_lander.mediator.Rejected { reason: "Expected a nonblank workspace and two nonblank labels or IRIs." })
-    }
-    if root == "--json" || request.left == "--json" || request.right == "--json" {
-        return .Some(moon_lander.mediator.Rejected { reason: "Place --json after the workspace and both labels or IRIs." })
-    }
-    .None
-}
-
-priv fn dispatch(root: str, request: Compare) -> Vec<Report> needs { std.sys.Fs } fails { moon_lander.mediator.Rejected, Problem } {
-    let policy: moon_lander.mediator.Middleware<str, Compare, Vec<Report>> = .{ before: .Some(validate_compare) }
-    moon_lander.mediator.send(root, request, [policy]) { workspace, query =>
-        let graph = load_workspace(workspace)?
-        compare(graph, query.left, query.right)?
-    }?
-}
-
-@derive(Copy)
-priv enum Format { Text, Json }
-
-priv struct Session {
-    workspace: str,
-    request: Compare,
-    format: Format,
-    output: str = "",
-}
-
-priv fn prepare(args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
-    let json = args.len() == 5 && args[4] == "--json"
-    if (args.len() != 4 && !json) || args[0] != "compare" { return .Err(.Usage(HELP)) }
-    .Ok(Session {
-        workspace: args[1].clone(),
-        request: Compare { left: args[2].clone(), right: args[3].clone() },
-        format: if json { .Json } else { .Text },
-    })
-}
-
-priv fn execute(mut session: Session) -> Result<(), moon_lander.hosting.HostError> needs { std.sys.Fs } {
-    let reports = dispatch(session.workspace, session.request) catch {
-        moon_lander.mediator.Rejected { reason } => return .Err(.Usage(reason)),
-        Problem { message } => return .Err(.Application(message)),
-    }
-    session.output = match session.format {
-        .Json => "${std.json.encode(reports)}\n",
-        .Text => render(reports),
-    }
-    .Ok(())
-}
-
 priv fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
-    if args.is_empty() || (args.len() == 1 && (args[0] == "--help" || args[0] == "-h")) {
-        std.sys.Stdio.write_out(HELP) catch { std.sys.IoError { .. } => return 1 }
-        return 0
-    }
-
     let host = moon_lander.hosting.Host.new<()>()
     host.add("output", (), [.Stop]) catch {
         error => { std.sys.Stdio.eprintln("mission_control: $error"); return 1 },
@@ -119,6 +18,20 @@ priv fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         },
         { run => execute(mut run.services) },
     )
+    // Tool callers can decode errors against the published schema. Human CLI
+    // commands keep the existing diagnostic and exit status.
+    if args.len() >= 2 && args[0] == "tool" && args[1] == "call" {
+        if outcome.services is .Some(session) && session.problem is .Some(problem) {
+            std.sys.Stdio.eprintln(std.json.encode(problem))
+            return 1
+        }
+        for failure in outcome.failures {
+            if failure.error is .Usage(message) {
+                std.sys.Stdio.eprintln(std.json.encode(Problem { code: .InvalidRequest, message: message.clone() }))
+                return 1
+            }
+        }
+    }
     for failure in outcome.failures {
         match failure.error {
             .Usage(message) | .Application(message) | .Configuration(message) =>

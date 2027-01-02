@@ -1,0 +1,13 @@
+Each arrow points to a dependent. [shared] means both starting points reach it.
+
+Host failures  <https://moonrockz.github.io/moon-lander-blood#failures>
+   -> Diagnostic check
+     [examples/moonrockz/mission-control-blood/.mission-control/impact/checks.ttl:5]
+   -> Diagnostic check -> Review the host upgrade  [shared]
+     [examples/moonrockz/mission-control-blood/.mission-control/impact/checks.ttl:7]
+
+Successful completion  <https://moonrockz.github.io/moon-lander-blood#completed>
+   -> JSON output check
+     [examples/moonrockz/mission-control-blood/.mission-control/impact/checks.ttl:6]
+   -> JSON output check -> Review the host upgrade  [shared]
+     [examples/moonrockz/mission-control-blood/.mission-control/impact/checks.ttl:7]

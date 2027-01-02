@@ -1,0 +1,39 @@
+namespace mission_control
+
+@derive(std.Json, std.JsonSchema)
+pub struct Entry {
+    pub term: Term,
+    pub definitions: Vec<Statement> = Vec.new(),
+    pub dependencies: Vec<Statement> = Vec.new(),
+    pub annotations: Vec<Statement> = Vec.new(),
+}
+
+/// Walk declarations from the decision to its prerequisites. Expand each term
+/// once, retaining every declaration even when two checks use the same term.
+priv fn explain(graph: Graph, query: str) -> Vec<Entry> fails { Problem } {
+    let start = resolve(graph, query)?
+    let pending: Vec<str> = [start.iri.clone()]
+    let seen: Set<str> = Set.new()
+    let _ = seen.insert(start.iri.clone())
+    let entries: Vec<Entry> = Vec.new()
+    let cursor = 0u64
+    while cursor < pending.len() {
+        let iri = pending[cursor].clone()
+        cursor += 1
+        let entry = Entry { term: term(graph, iri) }
+        if graph.statements.get_view(iri) is .Some(facts) {
+            for fact in facts {
+                if fact.predicate == DEPENDS {
+                    entry.dependencies.push(fact.clone())
+                    if seen.insert(fact.value.clone()) { pending.push(fact.value.clone()) }
+                } else if fact.predicate == DEFINITION {
+                    entry.definitions.push(fact.clone())
+                } else {
+                    entry.annotations.push(fact.clone())
+                }
+            }
+        }
+        entries.push(entry)
+    }
+    entries
+}
