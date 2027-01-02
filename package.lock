@@ -30,8 +30,9 @@ Lock {
     }
     LockedDep {
       name: "rdf"
-      url: "file:///C:/Users/damre/code/repos/github/moonrockz/rdf.blood"
+      url: "https://github.com/moonrockz/rdf.blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
       commit: "0847e7385025163c906b44eb38bda281ef13b059"
       hash: "blake3:55cf5b5072e29c03d82fa71927b83642129267bc6e2914edeb325c7057df5643"
       path: "pkg/rdf"
