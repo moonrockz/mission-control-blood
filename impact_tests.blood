@@ -85,8 +85,8 @@ test "blank operands are rejected before a workspace can be opened" {
 
 test "the CLI reports a misplaced flag before workspace errors and never writes partial JSON" {
     let cases: Vec<(Vec<str>, str)> = [
-        (["compare", "absent", "Bot"], HELP),
-        (["compare", "absent", "Bot", "Human agent", "--xml"], HELP),
+        (["compare", "absent", "Bot"], help_text()),
+        (["compare", "absent", "Bot", "Human agent", "--xml"], help_text()),
         (["compare", "absent", "Bot", "--json"], "Place --json after the workspace and both labels or IRIs."),
         (["compare", "absent", "Bot", "Human agent", "--json"], "Cannot list absent/.mission-control/dictionary."),
     ]
@@ -102,9 +102,9 @@ test "the CLI reports a misplaced flag before workspace errors and never writes 
 
 test "help bypasses the comparison policy and workspace" {
     provide { std.sys.MemFs } {
-        assert success([])? == HELP
-        assert success(["--help"])? == HELP
-        assert success(["-h"])? == HELP
+        assert success([])? == help_text()
+        assert success(["--help"])? == help_text()
+        assert success(["-h"])? == help_text()
     }
 }
 

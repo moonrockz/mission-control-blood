@@ -1,0 +1,78 @@
+namespace mission_control
+
+/// Closed set of local handlers. Listing and describing them needs no workspace.
+@derive(Copy, Eq, std.Json, std.JsonSchema)
+pub enum Handler { Compare, Explain }
+
+@derive(std.Json)
+pub struct ToolSpec {
+    pub id: str,
+    pub version: str = "0.1.0",
+    @std.Json(rename: "namespace")
+    pub namespace_name: str = "impact",
+    pub description: str,
+    pub handler: Handler,
+    pub cli: str,
+    pub alias: str,
+    pub operands: str,
+    pub ui_action: Option<str> = .None,
+    pub effect: str = "read-only",
+    pub scope: str = "selected local roots",
+    pub exposure: str = "local-only",
+}
+
+@derive(std.Json)
+pub struct ToolDescription {
+    pub tool: ToolSpec,
+    pub input_schema: std.json.Value,
+    pub output_schema: std.json.Value,
+    pub error_schema: std.json.Value,
+    pub validation: str,
+}
+
+pub fn registry() -> Vec<ToolSpec> {
+    [Handler.Compare.spec(), Handler.Explain.spec()]
+}
+
+pub fn lookup(id: str) -> Handler fails { Problem } {
+    for tool in registry() {
+        if tool.id == id { return tool.handler }
+    }
+    fail Problem { code: .InvalidRequest, message: "Unknown tool '$id'. Use tool list." }
+}
+
+pub fn Handler.spec(handler: Handler) -> ToolSpec {
+    match handler {
+        .Compare => ToolSpec {
+            id: "impact.compare", handler, cli: "impact compare", alias: "compare",
+            operands: "LEFT RIGHT", description: "Compare the dependents of two terms and show shared effects.",
+        },
+        .Explain => ToolSpec {
+            id: "impact.explain", handler, cli: "impact explain", alias: "explain",
+            operands: "TERM", description: "Follow prerequisites to their definitions and sources.",
+        },
+    }
+}
+
+pub fn describe(handler: Handler) -> ToolDescription {
+    let (input, output, requirement) = match handler {
+        .Compare => (CompareRequest.json_schema(), Vec<Report>.json_schema(), "A single root requires both dictionary and impact files."),
+        .Explain => (ExplainRequest.json_schema(), Vec<Entry>.json_schema(), "A single root may supply just a dictionary or impact files."),
+    }
+    ToolDescription {
+        tool: handler.spec(), input_schema: input, output_schema: output, error_schema: Problem.json_schema(),
+        validation: "Supply one or more distinct, nonblank roots with Turtle input. Use nonblank exact labels or full IRIs. $requirement",
+    }
+}
+
+pub fn Handler.decode(handler: Handler, payload: str) -> Request fails { Problem } {
+    try {
+        match handler {
+            .Compare => Request.Compare(std.json.decode<CompareRequest>(payload)?),
+            .Explain => Request.Explain(std.json.decode<ExplainRequest>(payload)?),
+        }
+    } catch {
+        std.json.Bad { at, expected, .. } =>
+            fail Problem { code: .InvalidRequest, message: "Invalid request at byte $at. Expected $expected." },
+    }
+}

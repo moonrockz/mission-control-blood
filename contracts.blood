@@ -1,0 +1,85 @@
+namespace mission_control
+
+@derive(Copy, Eq, std.Json, std.JsonSchema)
+pub enum ProblemCode { InvalidRequest, Input, InvalidData, UnknownTerm, AmbiguousTerm }
+
+@derive(std.Json, std.JsonSchema)
+pub struct Problem {
+    pub code: ProblemCode,
+    pub message: str,
+}
+
+@derive(std.Json, std.JsonSchema)
+@std.Json(deny_unknown_fields)
+pub struct CompareRequest {
+    pub roots: Vec<str>,
+    pub left: str,
+    pub right: str,
+}
+
+@derive(std.Json, std.JsonSchema)
+@std.Json(deny_unknown_fields)
+pub struct ExplainRequest {
+    pub roots: Vec<str>,
+    pub start: str,
+}
+
+pub enum Request {
+    Compare(CompareRequest),
+    Explain(ExplainRequest),
+}
+
+pub enum Reply {
+    Compared(Vec<Report>),
+    Explained(Vec<Entry>),
+}
+
+pub fn Request.roots(request: Request) -> [str] from request {
+    match request {
+        .Compare(q) => q.roots,
+        .Explain(q) => q.roots,
+    }
+}
+
+priv fn validate_request(_: (), request: Request) -> Option<moon_lander.mediator.Rejected> {
+    let roots = request.roots()
+    if roots.is_empty() { return .Some(.{ reason: "Select at least one workspace." }) }
+    let blank = match request {
+        .Compare(q) => q.left.trim().is_empty() || q.right.trim().is_empty(),
+        .Explain(q) => q.start.trim().is_empty(),
+    }
+    let seen: Set<str> = Set.new()
+    for root in roots {
+        if blank || root.trim().is_empty() {
+            let reason = match request {
+                .Compare(_) => "Expected a nonblank workspace and two nonblank labels or IRIs.",
+                .Explain(_) => "Expected a nonblank workspace and a nonblank label or IRI.",
+            }
+            return .Some(.{ reason })
+        }
+        if !seen.insert(root.clone()) {
+            return .Some(.{ reason: "Repeated input root '$root'." })
+        }
+    }
+    .None
+}
+
+/// Local interface adapters supply the filesystem. No formatting or terminal I/O here.
+pub fn dispatch(request: Request) -> Reply needs { std.sys.Fs } fails { Problem } {
+    let policy: moon_lander.mediator.Middleware<(), Request, Reply> = .{ before: .Some(validate_request) }
+    moon_lander.mediator.send((), request, [policy]) { _, command =>
+        match command {
+            .Compare(q) => {
+                let graph = load_graph(q.roots, if q.roots.len() == 1 { .Workspace } else { .Selection })?
+                Reply.Compared(compare(graph, q.left, q.right)?)
+            },
+            .Explain(q) => {
+                let graph = load_graph(q.roots, .Selection)?
+                Reply.Explained(explain(graph, q.start)?)
+            },
+        }
+    } catch {
+        moon_lander.mediator.Rejected { reason } => fail Problem { code: .InvalidRequest, message: reason },
+        _ => ?,
+    }
+}

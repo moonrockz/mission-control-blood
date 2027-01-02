@@ -1,0 +1,76 @@
+namespace mission_control
+
+priv fn location(fact: Statement) -> str {
+    "${fact.root}/${fact.source}:${fact.line}"
+}
+
+priv fn render_entries(entries: [Entry]) -> str {
+    let labels: Map<str, str> = Map.new()
+    for item in entries { labels.insert(item.term.iri.clone(), item.term.label.clone()) }
+    let out = ""
+    for entry in entries {
+        if !out.is_empty() { out.push("\n") }
+        out.push("${entry.term.label}  <${entry.term.iri}>\n")
+        if entry.definitions.is_empty() { out.push("  No definition in the selected inputs.\n") }
+        for fact in entry.definitions {
+            out.push("  ${fact.value}  [${location(fact)}]\n")
+        }
+        for fact in entry.dependencies {
+            let label = labels.get(fact.value) ?? fact.value.clone()
+            out.push("  Depends on $label  <${fact.value}>  [${location(fact)}]\n")
+        }
+    }
+    out
+}
+
+priv fn render(reports: Vec<Report>, multi: bool) -> str {
+    let out = "Each arrow points to a dependent. [shared] means both starting points reach it.\n"
+    for report in reports {
+        out.push("\n${report.root.label}")
+        if multi { out.push("  <${report.root.iri}>") }
+        out.push("\n")
+        if report.effects.is_empty() { out.push("  No declared dependents.\n") }
+        for effect in report.effects {
+            out.push("  ")
+            for step in effect.path { out.push(" -> ${step.subject.label}") }
+            if effect.shared { out.push("  [shared]") }
+            out.push("\n")
+            // Every prefix is itself a result. Cite the final edge once per row.
+            let step = effect.path[effect.path.len() - 1]
+            if !step.root.is_empty() {
+                out.push("     [${step.root}/${step.source}:${step.line}]\n")
+            }
+        }
+    }
+    out
+}
+
+priv fn render_tools(format: Format) -> str {
+    let tools = registry()
+    match format {
+        .Json => "${std.json.encode(tools)}\n",
+        .Text => {
+            let out = ""
+            for tool in tools {
+                out.push("${tool.id} v${tool.version}  ${tool.description}\n")
+                out.push("  mission_control ${tool.cli} ROOT [--with ROOT]... ${tool.operands} [--json]\n")
+            }
+            out
+        },
+    }
+}
+
+priv fn render_description(description: ToolDescription, format: Format) -> str {
+    let tool = description.tool
+    match format {
+        .Json => "${std.json.encode(description)}\n",
+        .Text => {
+            let out = "${tool.id} v${tool.version}  ${tool.description}\n"
+            out.push("Usage: mission_control ${tool.cli} ROOT [--with ROOT]... ${tool.operands} [--json]\n")
+            out.push("Alias: ${tool.alias}\n${description.validation}\n")
+            out.push("${tool.effect}, ${tool.scope}, ${tool.exposure}. UI action: ${tool.ui_action ?? "unavailable"}.\n")
+            out.push("Inspect schemas: mission_control tool describe ${tool.id} --json\n")
+            out
+        },
+    }
+}

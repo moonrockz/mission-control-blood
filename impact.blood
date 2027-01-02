@@ -1,7 +1,5 @@
 namespace mission_control
 
-priv struct Problem { message: str }
-
 priv struct Edge {
     subject: str,
     root: str,
@@ -15,28 +13,28 @@ priv struct Graph {
     dependents: Map<str, Vec<Edge>> = Map.new(),
 }
 
-@derive(std.Json)
-priv struct Term { iri: str, label: str }
+@derive(std.Json, std.JsonSchema)
+pub struct Term { pub iri: str, pub label: str }
 
-@derive(std.Json)
-priv struct Step {
-    subject: Term,
+@derive(std.Json, std.JsonSchema)
+pub struct Step {
+    pub subject: Term,
     @std.Json(omit_empty: true)
-    root: str = "",
-    source: str,
-    line: u64,
+    pub root: str = "",
+    pub source: str,
+    pub line: u64,
 }
 
-@derive(std.Json)
-priv struct Effect {
-    path: Vec<Step>,
-    shared: bool = false,
+@derive(std.Json, std.JsonSchema)
+pub struct Effect {
+    pub path: Vec<Step>,
+    pub shared: bool = false,
 }
 
-@derive(std.Json)
-priv struct Report {
-    root: Term,
-    effects: Vec<Effect> = Vec.new(),
+@derive(std.Json, std.JsonSchema)
+pub struct Report {
+    pub root: Term,
+    pub effects: Vec<Effect> = Vec.new(),
 }
 
 priv fn term(graph: Graph, iri: str) -> Term {
@@ -49,12 +47,12 @@ priv fn resolve(graph: Graph, query: str) -> Term fails { Problem } {
     for iri in graph.labels.keys_view() {
         if (graph.labels.get(iri) ?? "") == query {
             if found is .Some(first) {
-                fail Problem { message: "Ambiguous label '${query}'. Use a full IRI such as ${first} or ${iri}." }
+                fail Problem { code: .AmbiguousTerm, message: "Ambiguous label '${query}'. Use a full IRI such as ${first} or ${iri}." }
             }
             found = .Some(iri.clone())
         }
     }
-    let .Some(id) = found else { fail Problem { message: "Unknown identifier or label '${query}'." } }
+    let .Some(id) = found else { fail Problem { code: .UnknownTerm, message: "Unknown identifier or label '${query}'." } }
     term(graph, id)
 }
 

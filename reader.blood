@@ -8,22 +8,22 @@ priv const PREFERRED: str = "http://www.w3.org/2004/02/skos/core#prefLabel"
 priv const DEFINITION: str = "http://www.w3.org/2004/02/skos/core#definition"
 priv const RDF_TYPE: str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 
-@derive(std.Json)
-priv struct Statement {
-    predicate: str,
-    value: str,
-    literal: bool,
+@derive(std.Json, std.JsonSchema)
+pub struct Statement {
+    pub predicate: str,
+    pub value: str,
+    pub literal: bool,
     @std.Json(omit_empty: true)
-    language: str = "",
-    root: str,
-    source: str,
-    line: u64,
+    pub language: str = "",
+    pub root: str,
+    pub source: str,
+    pub line: u64,
 }
 
 priv struct Token { text: str, line: u64 }
 
 priv fn invalid(source: str, line: u64, detail: str) -> Problem {
-    Problem { message: "$source:$line: $detail" }
+    Problem { code: .InvalidData, message: "$source:$line: $detail" }
 }
 
 priv fn separator(b: u8) -> bool {

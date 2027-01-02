@@ -1,11 +1,11 @@
 namespace mission_control
 
-@derive(std.Json)
-priv struct Entry {
-    term: Term,
-    definitions: Vec<Statement> = Vec.new(),
-    dependencies: Vec<Statement> = Vec.new(),
-    annotations: Vec<Statement> = Vec.new(),
+@derive(std.Json, std.JsonSchema)
+pub struct Entry {
+    pub term: Term,
+    pub definitions: Vec<Statement> = Vec.new(),
+    pub dependencies: Vec<Statement> = Vec.new(),
+    pub annotations: Vec<Statement> = Vec.new(),
 }
 
 /// Walk declarations from the decision to its prerequisites. Expand each term
@@ -36,25 +36,4 @@ priv fn explain(graph: Graph, query: str) -> Vec<Entry> fails { Problem } {
         entries.push(entry)
     }
     entries
-}
-
-priv fn location(fact: Statement) -> str {
-    "${fact.root}/${fact.source}:${fact.line}"
-}
-
-priv fn render_entries(graph: Graph, entries: [Entry]) -> str {
-    let out = ""
-    for entry in entries {
-        if !out.is_empty() { out.push("\n") }
-        out.push("${entry.term.label}  <${entry.term.iri}>\n")
-        if entry.definitions.is_empty() { out.push("  No definition in the selected inputs.\n") }
-        for fact in entry.definitions {
-            out.push("  ${fact.value}  [${location(fact)}]\n")
-        }
-        for fact in entry.dependencies {
-            let target = term(graph, fact.value)
-            out.push("  Depends on ${target.label}  <${target.iri}>  [${location(fact)}]\n")
-        }
-    }
-    out
 }
