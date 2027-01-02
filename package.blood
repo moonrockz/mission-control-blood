@@ -15,7 +15,7 @@ Package {
             name: "moon_lander"
             source: .Git {
                 url: "https://github.com/moonrockz/moon-lander-blood.git"
-                rev: "c9d8db7a24c1f84df05a31e73d6699f9c0478f37"
+                rev: "e23ec963c598655e1afb594963ff30d2215f4b3b"
                 path: "pkg/moon_lander"
             }
             caps: []

@@ -31,7 +31,7 @@ mise x github:anomalyco/blood@0.0.30 -- blood run -- impact compare examples/har
 ```
 
 The first run needs Git and network access to fetch
-[Moon-Lander Blood 0.15.0](https://github.com/moonrockz/moon-lander-blood/tree/c9d8db7a24c1f84df05a31e73d6699f9c0478f37),
+[Moon-Lander Blood 0.18.0](https://github.com/moonrockz/moon-lander-blood/tree/e23ec963c598655e1afb594963ff30d2215f4b3b),
 [Rego Blood 0.1.5](https://github.com/moonrockz/rego.blood/releases/tag/v0.1.5)
 and the [locked Blood packages](package.lock), including `toml` and `http`.
 Mise also downloads [Blood](https://github.com/anomalyco/blood) if needed.
@@ -335,7 +335,7 @@ The [CLI](cli.blood) and [local UI](web.blood) resolve operations through
 the same registry. Blood callers can also use the
 [typed contracts](contracts.blood) directly.
 `dispatch` needs a filesystem and returns a typed reply or a `Problem`.
-The [Moon-Lander mediator](https://github.com/moonrockz/moon-lander-blood/tree/c9d8db7a24c1f84df05a31e73d6699f9c0478f37/pkg/moon_lander/mediator)
+The [Moon-Lander mediator](https://github.com/moonrockz/moon-lander-blood/tree/e23ec963c598655e1afb594963ff30d2215f4b3b/pkg/moon_lander/mediator)
 checks roots and operands before the handler [loads the inputs](inputs.blood)
 or [evaluates a Rego policy](policy.blood).
 No TOML file or environment setting changes a query.
@@ -347,9 +347,10 @@ or JSON. The [CLI output hook](main.blood) writes the result when
 Moon-Lander reports that the command completed. The browser returns
 typed impact results and policy reports as JSON through its own HTTP adapter.
 
-The [0.15.0 upgrade checks](kb/evidence/moon-lander-0.15.0.md) compare
-the release CLI with the previous build and replay browser queries.
-Only Moon-Lander's core package is required. It receives no host capabilities.
+The [0.18.0 upgrade checks](kb/evidence/moon-lander-0.18.0.md) (building on the
+[0.15.0 checks](kb/evidence/moon-lander-0.15.0.md)) compare the release CLI
+and replay browser queries. Only Moon-Lander's core package is required today,
+with no host capabilities granted to it.
 
 ## Roadmaps
 
