@@ -116,6 +116,23 @@ renders the reports. The host's output hook writes the complete text or JSON
 on successful completion. A rejected request or failed comparison exits
 with status 1 and writes a diagnostic to stderr, leaving stdout empty.
 
+## Roadmaps
+
+Mission Control is the suite’s knowledge, planning and decision layer.
+In Harbor Desk, the definition of a human reply explains why the Premium
+promise and the first reply report depend on different measures.
+
+The [Mission Control product roadmap](https://github.com/moonrockz/mission-control-suite/blob/main/kb/mission-control-roadmap.md)
+follows maintainers across Moonrockz, Morphir and Eleven19. The
+[Blood roadmap](https://github.com/moonrockz/mission-control-suite/blob/main/kb/blood-roadmap.md)
+starts with a question about our own dependency. If we update
+[Moon-Lander](package.blood), which CLI checks should we rerun?
+
+The first proposed step extends the single-workspace comparison above to
+two local folders. Later steps cover reading plans and inspecting saved
+check results offline. The suite keeps both plans and their shared
+milestones together. This repository owns the [implementation evidence](kb/evidence/harbor-desk.md).
+
 ## Continuous integration
 
 [Blood CI](.github/workflows/ci.yml) runs on pull requests and pushes to
