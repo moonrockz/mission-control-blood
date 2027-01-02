@@ -78,11 +78,46 @@ change the promise’s prerequisite from `hd:firstHumanReplyTime` to
 `hd:firstReplyTime`. Repeat the sender comparison on the copy. The bot
 now reaches the promise too. This is a hypothetical policy change.
 
+## Compare folders and explain a decision
+
+Which checks should we rerun if we update Moon-Lander Blood? Use the
+release binary built above to read the library and consumer side by side.
+
+```sh
+host=examples/moonrockz/moon-lander-blood
+app=examples/moonrockz/mission-control-blood
+./mission_control compare "$host" --with "$app" 'Host failures' 'Successful completion'
+./mission_control explain "$app" --with "$host" 'Review the host upgrade'
+```
+
+**Compare** follows each starting term to its dependents. Host failures
+lead to the diagnostic check. Successful completion leads to the JSON
+check. Both checks reach the upgrade review. Each row cites the final
+edge in its path. With multiple roots, each JSON step includes the input
+`root` alongside its relative `source` and `line`.
+
+**Explain** walks from the review back through the checks to their
+prerequisites. It shows the definition, full IRI and source location
+for each term and calls out missing definitions. Add `--json` for one
+entry per reachable term, starting with the requested term. Each entry
+lists `definitions`, direct `dependencies` and other `annotations`. An
+empty definitions list means the selected inputs supply none.
+
+[Change one link in the Moonrockz example](examples/moonrockz/README.md#change-one-assumption)
+or [try a Morphir reader](examples/morphir/README.md). These examples model
+real code with explicit declarations. Compatibility still needs a test.
+
 ## Use your own inputs
 
-The CLI reads regular UTF-8 `.ttl` files directly inside
+Repeat `--with ROOT` before the terms to include another checkout. The CLI
+reads only the selected roots, in argument order. In each root it reads
+regular UTF-8 `.ttl` files directly inside
 `.mission-control/dictionary` and then `.mission-control/impact`, in filename
-order within each folder. Both folders need at least one such file.
+order within each folder. For `explain` and multi-root comparisons,
+each root must supply at least one such file across the two folders.
+A single-root `compare` still requires both folders with files.
+The CLI skips symlinked files and rejects symlinks for the
+`.mission-control`, `dictionary` and `impact` directories.
 Use the [dictionary](examples/harbor-desk/.mission-control/dictionary/terms.ttl)
 and [dependencies](examples/harbor-desk/.mission-control/impact/live-chat.ttl)
 as templates.
@@ -90,30 +125,31 @@ as templates.
 - Full IRIs identify terms. Labels support display and lookup. If multiple
   terms have the same label, use the IRI. The last label read for a term wins.
 - Only `https://moonrockz.github.io/mission-control#depends-on` adds a link.
-  SKOS preferred labels and RDFS labels name resources. Other predicates
-  in the supported syntax have no effect on traversal.
+  SKOS preferred labels and RDFS labels name resources. SKOS definitions
+  supply explanatory text. The JSON explanation keeps other predicates
+  and their values without following them as dependencies.
 - The [reader](reader.blood) handles a small Turtle subset with file-local
   `@prefix` declarations, simple prefixed names, absolute IRIs, `a`, comments,
   comma and semicolon lists, and single-line double-quoted strings with
   optional language tags. It has no general RDF validation, inference,
   escaped strings, blank nodes, collections or typed literals.
 
-## How a comparison runs
+## How a query runs
 
 The [CLI](main.blood) uses [Moon-Lander’s host](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/hosting)
-to prepare the workspace path, a typed `Compare` request and the output
+to prepare the selected roots, a typed `Compare` or `Explain` request and the output
 format from the arguments alone. No TOML file or environment setting
-changes a comparison.
+changes a query.
 
 The [mediator](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/mediator)
-runs validation before the handler opens the workspace. It rejects blank
+runs validation before the handler opens any root. It rejects blank
 operands and reserves `--json` for the final flag position. For example,
 `compare missing Bot --json` reports the misplaced flag before trying to
 open `missing`.
 
-Mission Control reads the workspace, [traces both paths](impact.blood) and
-renders the reports. The host's output hook writes the complete text or JSON
-on successful completion. A rejected request or failed comparison exits
+Mission Control [loads the roots](inputs.blood), then [compares dependents](impact.blood)
+or [explains prerequisites](explain.blood). The host's output hook writes the complete text or JSON
+on successful completion. A rejected request or failed query exits
 with status 1 and writes a diagnostic to stderr, leaving stdout empty.
 
 ## Roadmaps
@@ -128,9 +164,9 @@ follows maintainers across Moonrockz, Morphir and Eleven19. The
 starts with a question about our own dependency. If we update
 [Moon-Lander](package.blood), which CLI checks should we rerun?
 
-The first proposed step extends the single-workspace comparison above to
-two local folders. Later steps cover reading plans and inspecting saved
-check results offline. The suite keeps both plans and their shared
+The [first implementation](kb/evidence/selected-folders.md) compares
+selected folders. Reading plans and inspecting saved check results offline
+remain proposed work. The suite keeps both plans and their shared
 milestones together. This repository owns the [implementation evidence](kb/evidence/harbor-desk.md).
 
 ## Continuous integration
