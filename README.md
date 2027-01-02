@@ -71,7 +71,9 @@ mise x github:anomalyco/blood@0.0.30 -- blood build --release -o ./mission_contr
 Open the **full URL** printed in the terminal. Keep it private. The part
 after `#` grants access to the session. Press Ctrl+C to stop the server.
 The page uses the files in [web](web/) and the local brand icon, with no
-frontend build or external web assets.
+frontend build or external web assets. The session opens in **Knowledge**.
+Use **Home** to browse projects and tools, or [change the appearance](#workspace-shell-and-themes)
+in **Settings**.
 
 ![Harbor Desk impact map showing two paths to the shared pilot review and the source lines behind each step](docs/assets/impact-explorer.png)
 
@@ -101,6 +103,34 @@ chosen at launch. With no arguments you get three impact examples and a
 separate Decisions policy example. Start a new session to change that scope.
 Each query rereads the files with your local permissions.
 Use a trusted checkout and trusted inputs.
+
+## Workspace shell and themes
+
+- **Home** (`1`) lists the available projects and registered tools. **Knowledge**
+  (`5`) returns to Impact or Policies. Shortcuts leave text fields alone.
+- Press **⌘K** or **Ctrl+K** to find a project, tool or setting. The arrows
+  in the top bar revisit projects and tools. Returning this way reruns the
+  query against the current files.
+- Hide the project sidebar or the inspector to give a graph more room.
+  **Zen** hides both panels and the navigation strip. Press **Esc** to return.
+  On phones, navigation moves to the bottom and the inspector stacks below
+  the results.
+- The desktop status bar opens **Problems** and **Diagnostics** for the
+  current query. A new check replaces the previous findings and output.
+
+**Settings → Appearance & Layout** offers the nine MoonBit color schemes,
+sidebar labels, code wrapping and separate appearance and contrast controls.
+The default Moonrockz scheme follows the system light, dark and contrast
+preferences. The monitor, sun or moon in the toolbar cycles through
+System, Light and Dark.
+
+![Appearance and Layout in the Moonrockz dark scheme with sidebar previews and nine palette choices](docs/assets/appearance-layout.png)
+
+Preferences use the same browser storage keys as MoonBit. They survive
+reloads on the same origin. A new local session usually gets a different
+port, so it can start with fresh preferences. The shell keeps navigation
+history in memory. See [the shell implementation notes](docs/workspace-shell.md)
+for the reference revision and coverage.
 
 ## Follow the evidence
 
@@ -351,7 +381,8 @@ Premium promise. It also lists the registered tools, inspects the explanation
 schema and checks a source line returned by `tool call impact.explain`.
 
 The [browser test](tests/explorer.py) launches the local server, runs all three
-tools in headless Chrome and replays the copied commands. To run it locally
+tools in headless Chrome and replays the copied commands. It also checks
+navigation, palette variants, reloads and phone layouts. To run it locally
 with Google Chrome, [uv](https://docs.astral.sh/uv/) and the release binary
 above, use
 
