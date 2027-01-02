@@ -55,6 +55,8 @@ def examples(page):
     expect(page.locator("#details h3")).to_have_text("Review the bot pilot")
     page.locator("#tools").click()
     for tool in json.loads(subprocess.check_output([CLI, "tool", "list", "--json"])):
+        if not tool.get("ui_action"):
+            continue
         expect(page.locator("#actions")).to_contain_text(tool["ui_action"])
         expect(page.locator("dialog")).to_contain_text(tool["id"])
     page.locator("#close").click()

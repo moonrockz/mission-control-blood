@@ -20,5 +20,14 @@ Package {
             }
             caps: []
         }
+        Dep {
+            name: "rego"
+            source: .Git {
+                url: "https://github.com/moonrockz/rego.blood.git"
+                tag: "v0.1.2"
+                path: "pkg/rego"
+            }
+            caps: []
+        }
     ]
 }

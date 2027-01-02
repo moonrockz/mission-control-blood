@@ -21,14 +21,21 @@ test "each handler has one tool ID and unambiguous CLI paths" {
         assert lookup(spec.id)? == handler
         assert spec.handler == handler
         assert spec.version == "0.1.0"
-        assert spec.namespace_name == "impact"
-        assert spec.cli == "impact ${spec.alias}"
+        let expected_ns = match handler { .Compare | .Explain => "impact", .PolicyCheck => "policy" }
+        assert spec.namespace_name == expected_ns
+        assert spec.cli == "$expected_ns ${spec.alias}"
         assert spec.scope == "selected local roots"
         assert spec.effect == "read-only" && spec.exposure == "local-only"
-        assert spec.ui_action == .Some(match handler { .Compare => "Compare impact", .Explain => "Explain dependencies" })
+        let expected_ui: Option<str> = match handler {
+            .Compare => .Some("Compare impact"),
+            .Explain => .Some("Explain dependencies"),
+            .PolicyCheck => .None,
+        }
+        assert spec.ui_action == expected_ui
     }
     assert lookup("impact.compare")? == .Compare
     assert lookup("impact.explain")? == .Explain
+    assert lookup("policy.check")? == .PolicyCheck
     assert (try lookup("compare")).is_err()
 }
 
@@ -37,9 +44,10 @@ test "discovery works with an empty filesystem and both CLI paths share the same
         let list = success(["tool", "list", "--json"])?
         assert list == "${std.json.encode(registry())}\n"
         assert success(["impact", "--help"])? == success(["tool", "list"])?
+        assert success(["policy", "--help"])? == success(["tool", "list"])?
         for spec in registry() {
             let info = success(["tool", "describe", spec.id.clone()])?
-            assert info == success(["impact", spec.alias.clone(), "--help"])?
+            assert info == success([spec.namespace_name.clone(), spec.alias.clone(), "--help"])?
             assert info == success([spec.alias.clone(), "-h"])?
             assert info.contains(spec.id) && info.contains(spec.cli)
             let json = success(["tool", "describe", spec.id.clone(), "--json"])?
@@ -54,6 +62,10 @@ test "discovery works with an empty filesystem and both CLI paths share the same
                 .Explain => {
                     assert desc.input_schema.encode() == ExplainRequest.json_schema().encode()
                     assert desc.output_schema.encode() == Vec<Entry>.json_schema().encode()
+                },
+                .PolicyCheck => {
+                    assert desc.input_schema.encode() == PolicyCheckRequest.json_schema().encode()
+                    assert desc.output_schema.encode() == PolicyReport.json_schema().encode()
                 },
             }
         }

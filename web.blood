@@ -60,6 +60,7 @@ priv fn web_call(choices: [Workspace], id: str, payload: str) -> http.Response n
     match dispatch(request)? {
         .Compared(reports) => http.Response.json(200, reports),
         .Explained(entries) => http.Response.json(200, entries),
+        .PolicyChecked(report) => http.Response.json(200, report),
     }
 }
 

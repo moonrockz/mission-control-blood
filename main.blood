@@ -13,6 +13,9 @@ priv fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
                 std.sys.Stdio.write_out(run.services.output) catch {
                     std.sys.IoError { .. } => run.set_exit_code(1),
                 }
+                if run.services.exit_code != 0 {
+                    run.set_exit_code(run.services.exit_code)
+                }
             }
             .Ok(())
         },
