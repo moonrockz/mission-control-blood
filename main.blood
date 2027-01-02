@@ -43,5 +43,11 @@ priv fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    run(std.os.args())
+    let args = std.os.args()
+    if !args.is_empty() && args[0] == "ui" {
+        return provide { std.sys.Random.Live, std.sys.Net.Live, std.sys.Poll.Live, std.sys.Clock.Live } {
+            start_ui(args[1..args.len()])
+        }
+    }
+    run(args)
 }

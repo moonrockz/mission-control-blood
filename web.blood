@@ -1,0 +1,143 @@
+namespace mission_control
+
+priv const UI_HELP: str = "Usage: mission_control ui [ROOT [--with ROOT]...]\nStart the local impact explorer from the repository root. Without roots, use bundled examples.\n"
+
+@derive(std.Json)
+priv struct Workspace {
+    name: str,
+    roots: Vec<str>,
+    left: str = "",
+    right: str = "",
+    start: str = "",
+}
+
+@derive(std.Json)
+priv struct Catalog {
+    tools: Vec<ToolDescription>,
+    workspaces: Vec<Workspace>,
+}
+
+priv fn workspaces(args: [str]) -> Vec<Workspace> fails { Problem } {
+    if args.is_empty() {
+        return [
+            Workspace { name: "Harbor Desk", roots: ["examples/harbor-desk"],
+                left: "First reply time", right: "First human reply time", start: "Review the bot pilot" },
+            Workspace { name: "Moonrockz", roots: ["examples/moonrockz/moon-lander-blood", "examples/moonrockz/mission-control-blood"],
+                left: "Host failures", right: "Successful completion", start: "Review the host upgrade" },
+            Workspace { name: "Morphir", roots: ["examples/morphir/spec", "examples/morphir/moonbit"],
+                left: "IR format version", right: "V4 JSON profile", start: "Read a versioned V4 file in MoonBit" },
+        ]
+    }
+    let roots: Vec<str> = []
+    let i = 0u64
+    for arg in args {
+        if i % 2 == 0 && !arg.starts_with("--") && !arg.trim().is_empty() && !roots.contains(arg) {
+            roots.push(arg.clone())
+        } else if i % 2 == 0 || arg != "--with" {
+            fail Problem { code: .InvalidRequest, message: UI_HELP }
+        }
+        i += 1
+    }
+    if i % 2 == 0 { fail Problem { code: .InvalidRequest, message: UI_HELP } }
+    [Workspace { name: "Selected folders", roots }]
+}
+
+// Only complete, ordered selections made at launch can reach the filesystem.
+priv fn permitted(choices: [Workspace], request: Request) -> bool {
+    for choice in choices {
+        if choice.roots.view_of() == request.roots() { return true }
+    }
+    false
+}
+
+priv fn web_call(choices: [Workspace], id: str, payload: str) -> http.Response needs { std.sys.Fs } fails { Problem } {
+    let handler = lookup(id)?
+    let spec = handler.spec()
+    let request = handler.decode(payload)?
+    if spec.ui_action.is_none() || spec.effect != "read-only" || spec.exposure != "local-only" || !permitted(choices, request) {
+        return http.Response.json(403, Problem { code: .InvalidRequest, message: "Outside this UI session's scope." })
+    }
+    match dispatch(request)? {
+        .Compared(reports) => http.Response.json(200, reports),
+        .Explained(entries) => http.Response.json(200, entries),
+    }
+}
+
+priv fn asset(file: str, mime: str) -> http.Response needs { std.sys.Fs } {
+    let data = std.sys.Fs.read(file) catch { std.sys.IoError { .. } => return http.Response.status(404) }
+    http.Response.bytes(200, move data).with_content_type(mime)
+}
+
+priv layer Explorer(move host: str, move token: str, move catalog: Catalog): http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 1)?
+        b.add(.Get, "/app.js", 2)?
+        b.add(.Get, "/app.css", 3)?
+        b.add(.Get, "/logo.png", 4)?
+        b.add(.Get, "/api/catalog", 5)?
+        b.add(.Post, "/api/call/{id}", 6)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if req.header("host") != .Some(host.clone()) { return http.Response.status(403) }
+        if http.unmatched_response(req) is .Some(response) { return response }
+        let route = req.route_id()
+        if route == 5 || route == 6 {
+            if req.bearer() != .Some(token.clone()) { return http.Response.status(403) }
+        }
+        if req.header("origin") is .Some(origin) && origin != "http://$host" { return http.Response.status(403) }
+        let response = match route {
+            1 => asset("web/index.html", "text/html; charset=utf-8"),
+            2 => asset("web/app.js", "text/javascript; charset=utf-8"),
+            3 => asset("web/app.css", "text/css; charset=utf-8"),
+            4 => asset("docs/assets/brand/icons/icon-192.png", "image/png"),
+            5 => http.Response.json(200, catalog),
+            6 => web_call(catalog.workspaces, req.param(0) ?? "", std.bytes.to_str(req.body_bytes()) ?? "") catch {
+                problem => http.Response.json(400, problem),
+            },
+            _ => http.Response.status(404),
+        }
+        response.with_header("Cache-Control", "no-store")
+            .with_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            .with_header("Referrer-Policy", "no-referrer")
+            .with_header("X-Content-Type-Options", "nosniff")
+    }
+}
+
+priv fn ui_catalog(move choices: Vec<Workspace>) -> Catalog {
+    let tools: Vec<ToolDescription> = []
+    for spec in registry() {
+        if spec.ui_action.is_some() { tools.push(describe(spec.handler)) }
+    }
+    Catalog { tools, workspaces: choices }
+}
+
+priv fn serve_ui(move choices: Vec<Workspace>) needs {
+    std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Net, std.sys.Poll, std.sys.Clock
+} fails { std.sys.IoError, std.os.Errno, http.RouteConflict } {
+    let catalog = ui_catalog(move choices)
+    let token = std.enc.hex_str(std.sys.Random.bytes(24)?)
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions { backlog: 16 })?
+    defer std.sys.Net.close_quiet(move listener)
+    let port = std.sys.Net.local_port(listener)?
+    let host = "127.0.0.1:$port"
+    std.sys.Stdio.eprintln("Open http://$host/#$token\nPress Ctrl+C to stop.")
+    provide { Explorer(move host, move token, move catalog) } {
+        http.serve_on(listener, http.ServeOptions { max_conns: 32, config: .{ max_body: 65536 } }) { _ => .Continue }?
+    }
+}
+
+priv fn start_ui(args: [str]) -> u8 needs {
+    std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Net, std.sys.Poll, std.sys.Clock
+} {
+    if args.len() == 1 && help_flag(args[0]) { std.sys.Stdio.eprintln(UI_HELP); return 0 }
+    let choices = workspaces(args) catch { _ => { std.sys.Stdio.eprintln(UI_HELP); return 1 } }
+    if (try std.sys.Fs.stat("web/index.html")).is_err() {
+        std.sys.Stdio.eprintln("Run from the Mission Control Blood repository root with web/index.html.")
+        return 1
+    }
+    serve_ui(move choices) catch {
+        _ => { std.sys.Stdio.eprintln("Cannot start the local UI."); return 1 },
+    }
+    0
+}

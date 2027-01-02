@@ -96,3 +96,9 @@ jobs:
             jq -e '.input_schema.required | sort == ["roots", "start"]'
           "$cli" tool call impact.explain --json-arg '{"roots":["examples/moonrockz/mission-control-blood","examples/moonrockz/moon-lander-blood"],"start":"Review the host upgrade"}' |
             jq -e 'any(.[]; .term.iri == "https://moonrockz.github.io/moon-lander-blood#completed" and .definitions[0].line == 8)'
+
+      - name: Replay UI queries against the release CLI in Chrome
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1
+          "$RUNNER_TEMP/browser/bin/python" tests/explorer.py "$RUNNER_TEMP/mission_control"

@@ -58,3 +58,5 @@ text and JSON. Python's `jsonschema` Draft 2020-12 validator accepted the
 generated schemas and the sample requests, replies and errors. Empty roots,
 unexpected fields, missing folders and unknown terms produced structured
 errors on stderr with exit code 1 and empty stdout.
+
+See the [impact explorer checks](impact-explorer.md) for later UI coverage.

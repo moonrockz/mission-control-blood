@@ -44,11 +44,11 @@ pub fn lookup(id: str) -> Handler fails { Problem } {
 pub fn Handler.spec(handler: Handler) -> ToolSpec {
     match handler {
         .Compare => ToolSpec {
-            id: "impact.compare", handler, cli: "impact compare", alias: "compare",
+            id: "impact.compare", handler, ui_action: .Some("Compare impact"), cli: "impact compare", alias: "compare",
             operands: "LEFT RIGHT", description: "Compare the dependents of two terms and show shared effects.",
         },
         .Explain => ToolSpec {
-            id: "impact.explain", handler, cli: "impact explain", alias: "explain",
+            id: "impact.explain", handler, ui_action: .Some("Explain dependencies"), cli: "impact explain", alias: "explain",
             operands: "TERM", description: "Follow prerequisites to their definitions and sources.",
         },
     }

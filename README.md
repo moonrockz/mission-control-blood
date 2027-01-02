@@ -19,8 +19,8 @@ to the report, the promise and the decision to continue the bot pilot.
 ## Try it locally
 
 With [mise](https://mise.jdx.dev/) and a native build toolchain installed,
-run the two comparisons from the repository root. On macOS or Linux
-arm64, Blood 0.0.30 requires Apple Clang 17+ or upstream Clang 18+.
+run the two comparisons from the repository root or
+[open the local UI](#explore-impact-in-the-browser). On macOS or Linux arm64, Blood 0.0.30 requires Apple Clang 17+ or upstream Clang 18+.
 
 ```sh
 mise x github:anomalyco/blood@0.0.30 -- blood run -- impact compare examples/harbor-desk 'First reply time' 'First human reply time'
@@ -29,7 +29,7 @@ mise x github:anomalyco/blood@0.0.30 -- blood run -- impact compare examples/har
 
 The first run needs Git and network access to fetch
 [Moon-Lander Blood 0.8.0](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264)
-and its `toml` dependency.
+and the [locked Blood packages](package.lock), including `toml` and `http`.
 Mise also downloads [Blood](https://github.com/anomalyco/blood) if needed.
 If Blood 0.0.30 is on your path, start each command at `blood run`.
 No sibling checkout or running service is required. Once built, the CLI
@@ -54,6 +54,47 @@ marker applies to the last item on the line.
 
 The times come from the story. The CLI traces declared links. It cannot
 time a chat, check a real service promise or predict how a pilot will go.
+
+## Explore impact in the browser
+
+From this repository's root, build the release binary and start a local session.
+
+```sh
+mise x github:anomalyco/blood@0.0.30 -- blood build --release -o ./mission_control
+./mission_control ui
+```
+
+Open the **full URL** printed in the terminal. Keep it private. The part
+after `#` grants access to the session. Press Ctrl+C to stop the server.
+The page uses the files in [web](web/) and the local brand icon, with no
+frontend build or external web assets.
+
+![Harbor Desk impact map showing two paths to the shared pilot review and the source lines behind each step](docs/assets/impact-explorer.png)
+
+1. Select **Review the bot pilot** in the graph or list. The evidence panel
+   shows how the report and the Premium promise reach the same review.
+2. Choose **Explain dependencies** to trace back to the original definitions.
+   Select **First human reply time** to read what starts and stops that clock.
+3. Choose **Copy CLI** to repeat the query in a POSIX shell from the repository
+   root. **View JSON** shows the same structured result.
+4. Switch from **Harbor Desk** to **Moonrockz** or **Morphir** to trace
+   dependencies across two folders. **Tool registry** lists both operations,
+   their validation rules, permissions and schemas.
+
+To use your own data, select the folders when starting the UI. Enter
+exact labels or full IRIs from those folders. For example, to start
+with the consumer first, run
+
+```sh
+./mission_control ui examples/moonrockz/mission-control-blood --with examples/moonrockz/moon-lander-blood
+```
+
+Choose **Explain dependencies** and enter `Review the host upgrade`.
+The [Blood server](web.blood) binds to `127.0.0.1` on an available port.
+It accepts only the complete, ordered selection from launch, or the three
+bundled selections when launched without arguments. Start a new session
+to change that scope. Each query rereads the files with your local permissions.
+Use a trusted checkout and trusted inputs.
 
 ## Follow the evidence
 
@@ -151,7 +192,7 @@ Each entry includes a stable ID, contract version, CLI path, alias and
 access scope. The JSON description adds input, output and error schemas
 generated from Blood types. Read `validation` for rules such as selecting
 at least one root. Both operations are read-only and local to this
-process. Blood has no UI yet, so each entry reports `ui_action: null`.
+process. Each entry names its browser action in `ui_action`.
 
 Call a tool by ID to get the same JSON array as the corresponding
 `impact` command with `--json`. The first root is the main folder and
@@ -169,8 +210,9 @@ and a `code` of `InvalidRequest`, `Input`, `InvalidData`, `UnknownTerm` or
 
 ## How a query runs
 
-The [CLI](cli.blood) resolves both forms through the registry. A Blood
-caller can use the same [typed contracts](contracts.blood) directly.
+The [CLI](cli.blood) and [local UI](web.blood) resolve operations through
+the same registry. Blood callers can also use the
+[typed contracts](contracts.blood) directly.
 `dispatch` needs a filesystem and returns a typed reply or a `Problem`.
 The [Moon-Lander mediator](https://github.com/moonrockz/moon-lander-blood/tree/0780df22490c86b9d44b137c521d3ef2eaca6264/pkg/moon_lander/mediator)
 checks roots and terms before the handler [loads the inputs](inputs.blood).
@@ -194,8 +236,9 @@ starts with a question about our own dependency. If we update
 
 The [first implementation](kb/evidence/selected-folders.md) compares
 selected folders. The [command checks](kb/evidence/command-contracts.md)
-record registry coverage and the remaining UI work. Reading plans
-and inspecting saved check results offline remain proposed work.
+record the original CLI coverage. The [explorer checks](kb/evidence/impact-explorer.md)
+cover both interfaces. Reading plans and inspecting saved check results
+offline remain proposed work.
 The suite keeps both plans and their shared milestones together. This repository owns the [implementation evidence](kb/evidence/harbor-desk.md).
 
 ## Continuous integration
@@ -225,6 +268,15 @@ CI uses the same release binary for both comparisons. It checks that both
 measures reach the pilot review and that only the human agent reaches the
 Premium promise. It also lists the registered tools, inspects the explanation
 schema and checks a source line returned by `tool call impact.explain`.
+
+The [browser test](tests/explorer.py) launches the local server, runs both
+tools in headless Chrome and replays the copied commands. To run it locally
+with Google Chrome, [uv](https://docs.astral.sh/uv/) and the release binary
+above, use
+
+```sh
+uv run --no-project --with playwright==1.66.1 python tests/explorer.py
+```
 
 See [local verification and Blood trade-offs](kb/evidence/harbor-desk.md)
 for the tested revision, native build and limitations of this 0.1.0 slice.
