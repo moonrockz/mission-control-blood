@@ -46,8 +46,13 @@ def replay(page):
     args = shlex.split(page.evaluate("navigator.clipboard.readText()"))
     assert args[0] == "./mission_control"
     # Never execute clipboard text through a shell.
-    output = subprocess.check_output([CLI, *args[1:]], timeout=10)
-    assert shown == json.loads(output)
+    result = subprocess.run([CLI, *args[1:]], capture_output=True, timeout=10)
+    expected = 0
+    if isinstance(shown, dict) and "findings" in shown:
+        assert args[1:3] == ["policy", "check"] and args[-2:] == [shown["policy"], "--json"]
+        expected = int(any(f["severity"] == "Error" for f in shown["findings"]))
+    assert result.returncode == expected and not result.stderr, result
+    assert shown == json.loads(result.stdout)
     return shown
 
 
@@ -57,7 +62,9 @@ def examples(page):
     for tool in json.loads(subprocess.check_output([CLI, "tool", "list", "--json"])):
         if not tool.get("ui_action"):
             continue
-        expect(page.locator("#actions")).to_contain_text(tool["ui_action"])
+        if tool["namespace"] == "impact":
+            expect(page.locator("#actions")).to_contain_text(tool["ui_action"])
+        expect(page.locator("dialog")).to_contain_text(tool["ui_action"])
         expect(page.locator("dialog")).to_contain_text(tool["id"])
     page.locator("#close").click()
     # One root is a dependent of the other. The graph must still lay out all terms.
@@ -127,7 +134,110 @@ def custom(browser):
             page.locator("#run").click()
             expect(page.locator("#details h3")).to_have_text("Jo's <b>item</b>")
             assert replay(page)[0]["term"]["iri"] == "urn:item"
+            page.locator("#policies").click()
+            expect(page.locator("#noPolicy")).to_contain_text("--policy")
+            expect(page.locator("#run")).to_be_hidden()
+            expect(page.locator("#json")).to_be_hidden()
+            page.locator("#impact").click()
+            expect(page.locator("#details h3")).to_have_text("Jo's <b>item</b>")
         assert file.read_bytes() == data
+
+
+def decisions(page):
+    page.locator("#tools").click()
+    page.get_by_role("button", name="Open Check policy").click()
+    expect(page.locator("h1")).to_have_text("Policy explorer")
+    expect(page.locator("#run")).to_have_text("Check policy")
+    expect(page.locator("#package")).to_have_text("okf.decisions")
+    expect(page.locator("#rules")).to_have_text("decision-needs-owner")
+    expect(page.locator("#report")).to_contain_text("2 documents checked")
+    finding = page.locator("#findings article")
+    expect(finding).to_have_count(1)
+    expect(finding.locator(".badge")).to_have_text("Error")
+    expect(finding).to_contain_text("accepted decision has no owner")
+    expect(finding).to_contain_text("Add `owner` to frontmatter.")
+    finding.get_by_title("Copy location").click()
+    page.wait_for_function(
+        "async () => await navigator.clipboard.readText() === 'examples/decisions/kb:/0001-missing-owner.md'"
+    )
+    page.locator("#severity .Warning").click()
+    expect(page.locator("#findings")).to_contain_text("No findings at this severity")
+    # Filtering does not change the underlying report or the copied CLI.
+    assert replay(page)["findings"][0]["severity"] == "Error"
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator("#severity .Error").click()
+    expect(finding).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#impact").click()
+    expect(page.locator("#workspace")).to_have_value("Harbor Desk")
+    expect(page.locator("#details h3")).to_have_text("Review the bot pilot")
+
+
+def custom_policies(browser):
+    with tempfile.TemporaryDirectory(prefix="Jo's policies ") as root:
+        first = Path(root) / "first"
+        second = Path(root) / "second"
+        first.mkdir()
+        second.mkdir()
+        (first / "note.md").write_text("# Note")
+        decision = second / "decision.md"
+        decision.write_text("---\ntype: Decision\nstatus: accepted\n---\n# New")
+        owners = Path(root) / "owners.rego"
+        owners.write_bytes(Path("examples/decisions/decisions.rego").read_bytes())
+        audit = Path(root) / "audit.rego"
+        audit.write_text("""package audit
+# METADATA
+# custom:
+#   okf:
+#     rule: check-note
+#     severity: warn
+notes contains finding if {
+    some doc in input.documents
+    doc.path == "/note.md"
+    print("checked", doc.path)
+    finding := {"bundle": doc.bundle, "path": doc.path, "line": 1, "message": "<b>check note</b>"}
+}
+
+# METADATA
+# description: Review all decisions
+# custom:
+#   okf:
+#     rule: review
+#     severity: info
+review if { true }
+""")
+        with session(browser, first, "--with", second, "--policy", owners, "--policy", audit) as page:
+            expect(page.locator("#rootCount")).to_have_text("2 folders")
+            page.locator("#roots").click()
+            expect(page.locator("dialog pre")).to_have_text([
+                str(first), str(second), str(owners), str(audit),
+                "./mission_control ui ROOT [--with ROOT]… [--policy FILE]…",
+            ])
+            page.locator("#close").click()
+            assert replay(page)["findings"][0]["bundle"] == str(second)
+            decision.write_text("---\ntype: Decision\nstatus: accepted\nowner: Core\n---\n# New")
+            page.locator("#run").click()
+            expect(page.locator("#findings")).to_have_text("No findings.")
+            assert replay(page)["findings"] == []
+            page.locator("#policy").select_option(str(audit))
+            expect(page.locator("#diagnostics")).to_have_text("checked /note.md")
+            expect(page.locator("#findings article")).to_have_count(2)
+            page.locator("#severity .Warning").click()
+            expect(page.locator("#findings h3")).to_have_text("<b>check note</b>")
+            expect(page.locator("#findings")).to_contain_text(str(first) + ":/note.md:1")
+            page.locator("#severity .Info").click()
+            expect(page.locator("#findings h3")).to_have_text("Review all decisions")
+            assert replay(page)["rules_checked"] == ["check-note", "review"]
+            audit.write_text("package broken\nwhat if {")
+            page.locator("#run").click()
+            expect(page.locator("#message")).to_contain_text("InvalidPolicy")
+            expect(page.locator("#report")).to_be_hidden()
+            expect(page.locator("#json")).to_be_hidden()
+            audit.unlink()
+            page.locator("#run").click()
+            expect(page.locator("#message")).to_contain_text("Cannot inspect")
+            page.locator("#policy").select_option(str(owners))
+            expect(page.locator("#findings")).to_have_text("No findings.")
 
 
 if __name__ == "__main__":
@@ -135,6 +245,9 @@ if __name__ == "__main__":
         browser = p.chromium.launch(channel="chrome")
         with session(browser) as page:
             examples(page)
+        with session(browser) as page:
+            decisions(page)
         custom(browser)
+        custom_policies(browser)
         browser.close()
-    print("Impact explorer passed in Chrome")
+    print("Impact and policy explorers passed in Chrome")

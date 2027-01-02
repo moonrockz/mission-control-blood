@@ -17,11 +17,10 @@
           <small>Blood</small>
         </div>
         <span class="divider"></span>
-        <label class="workspace">
-          <i data-icon="folder"></i>
-          <select id="workspace" aria-label="Workspace"></select>
-          <i data-icon="down"></i>
-        </label>
+        <nav id="explorers" aria-label="Explorers">
+          <button id="impact"><i data-icon="graph"></i>Impact</button>
+          <button id="policies"><i data-icon="shield"></i>Policies</button>
+        </nav>
         <div class="spacer"></div>
         <span class="local">Local session</span>
         <button id="tools">
@@ -33,6 +32,12 @@
     <main class="wrap">
       <div class="row title">
         <h1>Impact explorer</h1>
+        <div class="spacer"></div>
+        <label class="workspace">
+          <i data-icon="folder"></i>
+          <select id="workspace" aria-label="Workspace"></select>
+          <i data-icon="down"></i>
+        </label>
         <button id="roots">
           <i data-icon="folder"></i>
           <span id="rootCount">Folders</span>
@@ -41,12 +46,18 @@
       <section class="controls">
         <div class="row tabs">
           <nav aria-label="Impact tools" id="actions"></nav>
-          <button id="copy">
+          <h2 id="policyHeading" hidden>Rego policy</h2>
+          <button id="copy" aria-label="Copy CLI">
             <i data-icon="terminal"></i>
             Copy CLI
           </button>
         </div>
         <form id="query">
+          <label class="policyFile" hidden>
+            <i data-icon="file"></i>
+            <select id="policy" aria-label="Rego policy" disabled required></select>
+            <i data-icon="down"></i>
+          </label>
           <label class="a">
             <b>A</b>
             <input id="left" aria-label="First term" placeholder="Label or full IRI" list="terms" required />
@@ -74,6 +85,11 @@
             <span>Compare</span>
           </button>
         </form>
+      </section>
+      <section id="noPolicy" hidden>
+        <h2>No policy selected</h2>
+        <p>Start a new session with a trusted Rego file to check Markdown in your folders.</p>
+        <pre>./mission_control ui ROOT [--with ROOT]… --policy FILE.rego</pre>
       </section>
       <p id="message" role="status">Connecting to the local session…</p>
       <section id="result" hidden>
@@ -103,6 +119,24 @@
           </div>
         </div>
         <aside aria-label="Evidence" id="details"></aside>
+      </section>
+      <section id="report" hidden>
+        <div class="findings">
+          <div class="row reportHead">
+            <h2>Findings<small id="documents"></small></h2>
+            <div id="severity" role="group" aria-label="Filter by severity"></div>
+          </div>
+          <div id="findings" aria-live="polite"></div>
+        </div>
+        <aside aria-label="Policy details">
+          <h2><i data-icon="shield"></i>Policy details</h2>
+          <p>Package</p>
+          <code id="package"></code>
+          <h4 id="ruleCount"></h4>
+          <div id="rules"></div>
+          <h4 id="diagnosticCount"></h4>
+          <div id="diagnostics"></div>
+        </aside>
       </section>
       <div class="row metadata">
         <span id="summary"></span>

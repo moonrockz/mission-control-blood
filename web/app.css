@@ -38,7 +38,7 @@ header {background:white;border-bottom:1px solid var(--line)}
 h1,h2,h3,p {margin:0}
 h1 {font-size:30px;letter-spacing:-1.05px;line-height:1.2;font-weight:690}
 h2 {font-size:16px;letter-spacing:-.3px;font-weight:650}
-.controls,#result,dialog {background:white;border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.controls,#result,#report,#noPolicy,dialog {background:white;border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line)}
 .controls {padding:0 22px}
 .tabs {border-bottom:1px solid #e9ebf2}
 nav {gap:26px}
@@ -59,7 +59,7 @@ b,.badge {display:inline-flex;align-items:center;justify-content:center;backgrou
 .primary {background:var(--red);color:white;padding:0 23px;font-size:14px;height:44px;box-shadow:0 2px 4px #85153316}
 .primary:hover {background:#af133f;color:white}
 #swap {padding:9px}
-#result {margin-top:22px;display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,27%,355px);overflow:hidden}
+#result,#report {margin-top:22px;display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,27%,355px);overflow:hidden}
 .map {min-width:0;display:flex;flex-direction:column}
 .maphead,.foot {padding:14px 20px}
 .maphead {border-bottom:1px solid var(--line);height:62px}
@@ -117,8 +117,40 @@ dialog pre {padding:14px;background:#f4f6fb;border-radius:9px}
 dialog section {padding-top:4px;margin-top:14px;border-top:1px solid var(--line)}
 summary {cursor:pointer;font-weight:550}
 #toast {position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#1b2741;color:white;padding:12px 20px;border-radius:8px}
+#explorers {margin-left:12px;gap:22px}
+#explorers button {height:72px}
+#policyHeading {font-size:14px;height:52px;display:flex;align-items:center}
+.policyFile {--accent:var(--red);--tint:#ffedf2}
+.policyFile select {appearance:none;background:none;border:none;min-width:0;width:100%;height:100%;font-weight:500;outline:none;text-overflow:ellipsis}
+.policyFile i {pointer-events:none;color:var(--muted)}
+#noPolicy {padding:24px}
+#noPolicy p {margin-top:12px;color:var(--muted)}
+#noPolicy pre {margin-bottom:0}
+.reportHead {padding:18px 22px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.reportHead small {display:block;font-size:12px;letter-spacing:0;color:var(--muted);font-weight:450;margin-top:5px}
+#severity,.findingRule,.hint,.empty {display:flex;align-items:center;gap:10px}
+#severity {gap:4px;flex-wrap:wrap}
+#severity button {padding:6px 10px;font-size:12px;gap:6px}
+#severity button[aria-pressed=true] {background:#eff1f7;color:#19223b}
+#severity b {min-width:20px;height:20px}
+.All {--accent:white;--tint:#263451}
+.Error {--accent:#b81242;--tint:#ffedf2}
+.Warning {--accent:#8b5000;--tint:#fff2d7}
+.Info {--accent:#205cb4;--tint:#eaf2ff}
+#findings {overflow-wrap:anywhere}
+#findings article {padding:22px}
+#findings article+article {border-top:1px solid var(--line)}
+#findings h3 {font-size:18px;letter-spacing:-.35px;margin:14px 0 6px;white-space:pre-wrap}
+#findings .iri {color:var(--muted)}
+.hint {margin-top:15px;background:#f5f7fc;padding:13px 15px;color:#374461;border-radius:8px;font-size:13px;line-height:1.5;align-items:flex-start;white-space:pre-wrap}
+.hint i {margin-top:1px;color:#56658a}
+.empty {padding:45px 22px;justify-content:center;color:var(--muted)}
+.empty i {color:#147456}
+#report aside {max-height:none}
+#report aside code {display:block;color:#273655;margin-top:5px}
+#diagnostics pre {margin:7px 0}
 @media(max-width:1020px){
-  #result {grid-template-columns:100%}
+  #result,#report {grid-template-columns:100%}
   aside {border:0;border-top:1px solid var(--line);max-height:none}
   #canvas {height:365px}
 }
@@ -127,7 +159,17 @@ summary {cursor:pointer;font-weight:550}
   .bar img {width:32px;height:32px}
   .brand {font-size:16px}
   .local,.divider {display:none}
-  .workspace {order:2;flex-basis:100%;justify-content:flex-start;padding:6px 2px}
+  #explorers {order:2;flex-basis:100%;margin:0 0 -12px}
+  #explorers button {height:40px;font-size:14px;gap:7px}
+  #explorers i {display:block}
+  .workspace {padding:6px 2px}
+  .title {flex-wrap:wrap}
+  .title:has(.workspace:not([hidden])) h1 {flex-basis:100%}
+  .title:has(.workspace:not([hidden])) .spacer {display:none}
+  .reportHead,#findings article {padding:16px}
+  #severity {gap:1px}
+  #severity button {padding:5px;gap:4px}
+  .hint {flex-wrap:wrap;gap:6px}
   #tools,#roots {font-size:12px;padding:8px}
   h1 {font-size:23px}
   .title {margin:19px 0 14px}
@@ -140,11 +182,11 @@ summary {cursor:pointer;font-weight:550}
   form label {grid-column:1}
   input {font-size:16px}
   #swap {grid-column:2;grid-row:1/3;transform:rotate(90deg)}
-  #run,form label.both {grid-column:1/-1}
+  #run,form label.both,.policyFile {grid-column:1/-1}
   .maphead,.foot {padding:10px 12px}
   #legend {gap:9px;font-size:11px}
   #canvas {height:340px}
   #rows {height:auto;max-height:340px}
-  #result {margin-top:15px}
+  #result,#report {margin-top:15px}
   .metadata {flex-wrap:wrap}
 }
