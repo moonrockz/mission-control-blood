@@ -22,9 +22,9 @@ Lock {
     LockedDep {
       name: "moon_lander"
       url: "https://github.com/moonrockz/moon-lander-blood.git"
-      version: "0.15.0"
-      commit: "c9d8db7a24c1f84df05a31e73d6699f9c0478f37"
-      hash: "blake3:103638f9e757da8c19bdfbb159e6d4447e95560b3687d628ecd0b9e632d0223f"
+      version: "0.18.0"
+      commit: "e23ec963c598655e1afb594963ff30d2215f4b3b"
+      hash: "blake3:80afa95729ddd0d78f5190b955d9a3f785f33bd4dd0c9b40ed7ad6d3a7f75130"
       path: "pkg/moon_lander"
       deps: ["toml"]
     }
