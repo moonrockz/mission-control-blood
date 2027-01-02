@@ -1,5 +1,24 @@
+import { theme } from './theme.js'
+import { shell } from './shell.js'
+
 const $ = (id) => document.getElementById(id)
 const icons = {
+  alert: 'M12 3 2 20h20L12 3zM12 9v4m0 3v.5',
+  pulse: 'M2 12h5l3-9 4 18 3-9h5',
+  home: 'M3 11 12 3l9 8m-2-1v11h-5v-7h-4v7H5V10',
+  settings:
+    'M10 2h4l.7 3 2 .9 2.7-1.4 2 3.5-2.2 2.1v3.8l2.2 2.1-2 3.5-2.7-1.4-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.4-2-3.5 2.2-2.1v-3.8L2.6 8l2-3.5 2.7 1.4 2-.9zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  book: 'M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  panel: 'M3 4h18v16H3zM10 4v16',
+  inspector: 'M3 4h18v16H3zM14 4v16',
+  back: 'm15 6-6 6 6 6',
+  forward: 'm9 6 6 6-6 6',
+  monitor: 'M3 4h18v13H3zM8 21h8m-4-4v4',
+  sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  moon: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
+  shield: 'M12 2 3 6v5c0 5 5 9 9 11 4-2 9-6 9-11V6zM8 12l3 3 5-6',
+  check: 'm5 12 5 5L20 6',
+  hint: 'M9 18a5 5 0 0 0-2-4 7 7 0 1 1 10 0 5 5 0 0 0-2 4zM10 22h4',
   folder: 'M3 6V4h7l2 3h9v13H3V6Zm0 4h18',
   down: 'm6 9 6 6 6-6',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -65,6 +84,9 @@ async function copy(text) {
   }
 }
 
+const ui = { $, button, el, icon, modal }
+theme(ui)
+let workspaceShell
 const token = location.hash.slice(1)
 async function api(path, payload) {
   const headers = { Authorization: 'Bearer ' + token }
@@ -73,7 +95,13 @@ async function api(path, payload) {
     method: payload ? 'POST' : 'GET',
     headers,
     body: JSON.stringify(payload),
+  }).catch((error) => {
+    $('status').classList.remove('online')
+    $('status').textContent = 'Disconnected'
+    throw error
   })
+  $('status').textContent = response.status === 403 ? 'Access denied' : 'Connected'
+  $('status').classList.toggle('online', response.status !== 403)
   if (response.status === 403)
     throw Error('Access denied. Open the full session URL printed by mission_control ui.')
   if (!response.ok) {
@@ -85,18 +113,29 @@ async function api(path, payload) {
 
 let catalog,
   workspace,
+  impactWorkspaces,
+  policyWorkspace,
+  impactTool,
   tool,
   result,
   revision = 0
 const compare = () => tool.id === 'impact.compare'
+const policy = () => tool.id === 'policy.check'
 const inputs = ['left', 'right', 'start']
-const payload = () => ({
-  roots: workspace.roots,
-  ...(compare() ? { left: $('left').value, right: $('right').value } : { start: $('start').value }),
-})
+// Keep form fields in CLI operand order for each registered request.
+const fields = {
+  'impact.compare': ['left', 'right'],
+  'impact.explain': ['start'],
+  'policy.check': ['policy'],
+}
+function payload() {
+  const request = { roots: workspace.roots }
+  for (const field of fields[tool.id]) request[field] = $(field).value
+  return request
+}
 function command() {
   const q = payload()
-  const terms = compare() ? [q.left, q.right] : [q.start]
+  const terms = fields[tool.id].map((field) => q[field])
   // A tool call also covers literal labels that look like reserved flags.
   const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
   if ([...q.roots, ...terms].some((a) => a === '--json' || a === '--with')) {
@@ -134,32 +173,48 @@ function showRegistry() {
 }
 
 function chooseWorkspace() {
-  workspace = catalog.workspaces[$('workspace').selectedIndex]
-  $('rootCount').textContent = workspace.roots.length === 1 ? '1 folder' : workspace.roots.length + ' folders'
+  const choice = impactWorkspaces[$('workspace').selectedIndex]
   $('terms').replaceChildren()
-  for (const id of inputs) $(id).value = workspace[id]
-  activate(tool)
+  for (const id of inputs) $(id).value = choice[id]
+  activate(impactTool)
 }
 function activate(next) {
   tool = next
+  const checking = policy()
+  if (!checking) impactTool = tool
+  workspace = checking && policyWorkspace ? policyWorkspace : impactWorkspaces[$('workspace').selectedIndex]
+  const folders = workspace.roots.length === 1 ? '1 folder' : workspace.roots.length + ' folders'
+  $('rootCount').textContent = folders
+  $('impact').setAttribute('aria-pressed', !checking)
+  $('policies').setAttribute('aria-pressed', checking)
+  const title = checking ? 'Policy explorer' : 'Impact explorer'
+  document.querySelector('#workbench h1').textContent = title
+  $('workspace').parentElement.hidden = $('actions').hidden = checking
+  $('policy').disabled = $('policy').parentElement.hidden = $('policyHeading').hidden = !checking
+  workspaceShell.visit(tool, workspace)
+  const missingPolicy = checking && !policyWorkspace
+  $('noPolicy').hidden = !missingPolicy
+  document.querySelector('.controls').hidden = missingPolicy
   for (const b of $('actions').children) b.setAttribute('aria-pressed', b.dataset.tool === tool.id)
   for (const id of inputs) {
-    $(id).disabled = (id === 'start') === compare()
+    $(id).disabled = checking || (id === 'start') === compare()
     $(id).parentElement.hidden = $(id).disabled
   }
   $('swap').hidden = !compare()
-  $('run').querySelector('span').textContent = compare() ? 'Compare' : 'Explain'
+  $('run').querySelector('span').textContent = checking ? tool.ui_action : compare() ? 'Compare' : 'Explain'
   $('mapTitle').textContent = compare() ? 'Impact map' : 'Dependency map'
-  if ($('query').checkValidity()) run()
+  if (missingPolicy) clear('')
+  else if ($('query').checkValidity()) run()
   else clear('Enter ' + (compare() ? 'two terms' : 'a term') + ' from the selected folders to begin.')
 }
 function clear(message, error = false) {
+  workspaceShell?.updatePanel(error ? [message] : [], [])
   revision++
   $('run').disabled = false
   $('message').textContent = message
   $('message').className = error ? 'error' : ''
-  $('message').hidden = false
-  $('result').hidden = $('json').hidden = true
+  $('message').hidden = !message
+  $('result').hidden = $('report').hidden = $('json').hidden = true
   $('summary').textContent = ''
 }
 async function run() {
@@ -170,13 +225,76 @@ async function run() {
     const data = await api('call/' + tool.id, payload())
     if (revision !== current) return
     result = data
-    $('result').hidden = $('json').hidden = false
+    $(policy() ? 'report' : 'result').hidden = $('json').hidden = false
     $('message').hidden = true
-    render()
+    if (policy()) renderPolicy(data)
+    else render()
     $('run').disabled = false
   } catch (error) {
     if (revision === current) clear(error.message, true)
   }
+}
+
+// Finding locations are policy output. Display them as text, never file access requests.
+function locationOf({ bundle, path, line }) {
+  return (bundle ? bundle + ':' : '') + path + (line == null ? '' : ':' + line)
+}
+function findingCard(finding) {
+  const { severity, rule, message, hint } = finding
+  const card = el('article')
+  const heading = el('div', '', 'findingRule')
+  heading.append(el('span', severity, 'badge ' + severity), el('code', rule))
+  const location = locationOf(finding)
+  const source = el('div', '', 'iri')
+  const copyLocation = button('', () => copy(location))
+  copyLocation.title = 'Copy location'
+  copyLocation.append(icon('copy'))
+  source.append(icon('file'), el('code', location), copyLocation)
+  card.append(heading, el('h3', message), source)
+  if (hint) {
+    const tip = el('p', hint, 'hint')
+    tip.prepend(icon('hint'), el('strong', 'Hint'))
+    card.append(tip)
+  }
+  return card
+}
+
+function renderPolicy(report) {
+  const { documents_checked, rules_checked, diagnostics, findings } = report
+  $('summary').textContent = [tool.id + ' v' + tool.version, tool.effect].join('  ·  ')
+  workspaceShell.updatePanel(
+    findings.map((f) => [f.severity, f.rule, locationOf(f), f.message].join(' · ')),
+    diagnostics,
+  )
+  $('package').textContent = report.package_name
+  $('ruleCount').textContent = 'Rules checked · ' + rules_checked.length
+  $('rules').replaceChildren(...rules_checked.map((id) => el('code', id)))
+  $('diagnosticCount').textContent = 'Diagnostics · ' + diagnostics.length
+  document.querySelector('.findings').scrollTop = 0
+  $('diagnostics').replaceChildren(...diagnostics.map((text) => el('pre', text)))
+  if (!diagnostics.length) $('diagnostics').append(el('p', 'No diagnostic output.'))
+  $('documents').textContent =
+    documents_checked + (documents_checked === 1 ? ' document checked' : ' documents checked')
+
+  function filter(level) {
+    for (const b of $('severity').children) b.setAttribute('aria-pressed', b.dataset.level === level)
+    const visible = findings.filter((f) => level === 'All' || f.severity === level)
+    $('findings').replaceChildren(...visible.map(findingCard))
+    if (!visible.length) {
+      const empty = el('p', findings.length ? 'No findings at this severity.' : 'No findings.', 'empty')
+      if (!findings.length) empty.prepend(icon('check'))
+      $('findings').append(empty)
+    }
+  }
+  $('severity').replaceChildren()
+  for (const level of ['All', 'Error', 'Warning', 'Info']) {
+    const count = level === 'All' ? findings.length : findings.filter((f) => f.severity === level).length
+    const chip = button(level, () => filter(level), level)
+    chip.dataset.level = level
+    chip.append(el('b', count))
+    $('severity').append(chip)
+  }
+  filter('All')
 }
 
 // Keep every reported path for the inspector, even when the map merges nodes by IRI.
@@ -307,9 +425,9 @@ function draw() {
   }
   // A term can be both a starting point and a dependent. Its old layer may now be empty.
   const columns = layers.filter(Boolean)
-  const gap = 67,
-    pad = 32
-  const width = Math.min(220, Math.max(182, (canvas.clientWidth - 2 * pad + gap) / columns.length - gap))
+  const gap = canvas.clientWidth < 800 ? 43 : 67,
+    pad = 22
+  const width = Math.min(220, Math.max(142, (canvas.clientWidth - 2 * pad + gap) / columns.length - gap))
   for (const n of nodes.values()) n.card.style.width = width + 'px'
   const heights = columns.map((col) => col.reduce((sum, n) => sum + n.card.offsetHeight + 48, 0) - 48)
   const w = columns.length * (width + gap) - gap + 2 * pad
@@ -364,7 +482,7 @@ function draw() {
     svg.append(path)
   }
 }
-new ResizeObserver(([{target}]) => {
+new ResizeObserver(([{ target }]) => {
   if (target.clientWidth !== drawnWidth || target.clientHeight !== drawnHeight) draw()
 }).observe($('canvas'))
 
@@ -376,7 +494,9 @@ function source(fact) {
 }
 function inspect(node) {
   select(node)
-  if (window.innerWidth <= 1020) $('details').scrollIntoView({ block: 'nearest' })
+  if (!$('inspector').matches('[aria-pressed=true]')) $('inspector').click()
+  if (document.documentElement.classList.contains('zen')) $('zen').click()
+  if ($('details').offsetTop > $('result').offsetTop) $('details').scrollIntoView({ block: 'nearest' })
 }
 function select(node) {
   selected = node
@@ -452,22 +572,31 @@ function select(node) {
 
 async function init() {
   catalog = await api('catalog')
-  for (const { name } of catalog.workspaces) $('workspace').add(new Option(name))
+  impactWorkspaces = catalog.workspaces.filter((w) => w.impact)
+  policyWorkspace = catalog.workspaces.find((w) => w.policies.length)
+  for (const { name } of impactWorkspaces) $('workspace').add(new Option(name))
+  for (const path of policyWorkspace?.policies ?? []) $('policy').add(new Option(path, path))
   for (const { tool: t } of catalog.tools) {
+    if (t.namespace !== 'impact') continue
     const action = button(t.ui_action, () => activate(t))
     action.dataset.tool = t.id
     action.prepend(icon(t.id === 'impact.compare' ? 'compare' : 'graph'))
     $('actions').append(action)
   }
-  tool = catalog.tools.find((d) => d.tool.id === 'impact.compare').tool
+  impactTool = catalog.tools.find((d) => d.tool.id === 'impact.compare').tool
+  const policyTool = catalog.tools.find((d) => d.tool.id === 'policy.check').tool
+  $('impact').onclick = () => activate(impactTool)
+  $('policies').onclick = () => activate(policyTool)
+  $('policy').onchange = run
   $('workspace').onchange = chooseWorkspace
   $('roots').onclick = () =>
     modal(
       'Selected folders',
       el('p', 'Read in order for ' + workspace.name + '.'),
       ...workspace.roots.map((r) => el('pre', r)),
-      el('p', 'To use other folders, start a new local session from the repository root.'),
-      el('pre', './mission_control ui ROOT [--with ROOT]…'),
+      ...workspace.policies.flatMap((path) => [el('p', 'Selected policy'), el('pre', path)]),
+      el('p', 'To change this selection, start a new local session from the repository root.'),
+      el('pre', './mission_control ui ROOT [--with ROOT]… [--policy FILE]…'),
     )
   $('tools').onclick = showRegistry
   $('query').onsubmit = (event) => {
@@ -498,7 +627,9 @@ async function init() {
     scale = Math.max(0.4, scale - 0.15)
     draw()
   }
-  chooseWorkspace()
+  workspaceShell = shell(ui, catalog, activate, chooseWorkspace)
+  if (catalog.workspaces[0].policies.length) activate(policyTool)
+  else chooseWorkspace()
 }
 init().catch((e) => {
   clear(e.message, true)

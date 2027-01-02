@@ -9,7 +9,9 @@ test "UI session fixes the ordered roots at launch and validates its arguments" 
     assert !permitted(local, .Explain(.{ roots: ["two", "one"], start: "Term" }))
     assert !permitted(local, .Explain(.{ roots: ["one"], start: "Term" }))
     assert !permitted(local, .Explain(.{ roots: [EXAMPLE], start: "Term" }))
-    let invalid: Vec<Vec<str>> = [[""], ["one", "two"], ["one", "--with"], ["one", "--with", "one"], ["--with", "one"]]
+    let invalid: Vec<Vec<str>> = [[""], ["one", "two"], ["one", "--with"], ["one", "--with", "one"], ["--with", "one"],
+        ["one", "--policy"], ["one", "--policy", " "], ["one", "--policy", "--with"],
+        ["one", "--policy", "a", "--with", "two"], ["one", "--policy", "a", "--policy", "a"]]
     for args in invalid {
         assert (try workspaces(args)).is_err()
     }
@@ -38,8 +40,10 @@ test "UI discovery requires the session and denies unknown routes and outside ro
         let outside = r#"{"roots":["examples/harbor-desk/.."],"start":"X"}"#
         assert http.call(.Post, "/api/call/impact.explain", UI_AUTH, outside).status == 403
         assert http.call(.Post, "/api/call/impact.explain", "", outside).status == 403
-        let cli_only = r#"{"roots":["examples/harbor-desk"],"policy":"examples/decisions/decisions.rego"}"#
-        assert http.call(.Post, "/api/call/policy.check", UI_AUTH, cli_only).status == 403
+        let policy_only = r#"{"roots":["examples/decisions/kb"],"start":"X"}"#
+        assert http.call(.Post, "/api/call/impact.explain", UI_AUTH, policy_only).status == 403
+        let wrong_roots = r#"{"roots":["examples/harbor-desk"],"policy":"examples/decisions/decisions.rego"}"#
+        assert http.call(.Post, "/api/call/policy.check", UI_AUTH, wrong_roots).status == 403
         assert http.call(.Post, "/api/call/missing", UI_AUTH, "{}").status == 400
     }
 }
@@ -51,12 +55,16 @@ test "UI replies and errors match the registered CLI on all bundled selections" 
         for choice in choices {
             for spec in registry() {
                 if spec.ui_action.is_none() { continue }
+                if spec.handler == .PolicyCheck && choice.policies.is_empty() { continue }
+                if spec.handler != .PolicyCheck && !choice.impact { continue }
                 let payload = match spec.handler {
                     .Compare => std.json.encode(CompareRequest {
                         roots: choice.roots.clone(), left: choice.left.clone(), right: choice.right.clone(),
                     }),
                     .Explain => std.json.encode(ExplainRequest { roots: choice.roots.clone(), start: choice.start.clone() }),
-                    .PolicyCheck => continue,
+                    .PolicyCheck => std.json.encode(PolicyCheckRequest {
+                        roots: choice.roots.clone(), policy: choice.policies[0].clone(),
+                    }),
                 }
                 let reply = http.call(.Post, "/api/call/${spec.id}", UI_AUTH, payload)
                 assert reply.status == 200
@@ -67,6 +75,36 @@ test "UI replies and errors match the registered CLI on all bundled selections" 
             let response = http.call(.Post, "/api/call/impact.explain", UI_AUTH, payload)
             assert response.status == 400
             assert std.bytes.to_str(response.body.as_bytes())? == failure(["tool", "call", "impact.explain", "--json-arg", payload.clone()])?.trim()
+        }
+    }
+}
+
+test "UI scopes each policy file to its complete ordered folder selection" {
+    let args = ["one", "--with", "two", "--policy", "a.rego", "--policy", "b.rego"]
+    let choices = workspaces(args)?
+    for policy in ["a.rego", "b.rego"] {
+        assert permitted(choices, .PolicyCheck(.{ roots: ["one", "two"], policy: policy.clone() }))
+    }
+    assert !permitted(workspaces(["one"])?, .PolicyCheck(.{ roots: ["one"], policy: "a.rego" }))
+    let catalog = ui_catalog(move choices)
+    provide { std.sys.MemFs, Explorer("localhost", "sample", move catalog) } {
+        for payload in [
+            r#"{"roots":["one","two"],"policy":"other.rego"}"#,
+            r#"{"roots":["one","two"],"policy":"one/../a.rego"}"#,
+            r#"{"roots":["two","one"],"policy":"a.rego"}"#,
+            r#"{"roots":["one"],"policy":"a.rego"}"#,
+        ] {
+            assert http.call(.Post, "/api/call/policy.check", UI_AUTH, payload).status == 403
+        }
+        std.sys.write_text("a.rego", "package broken\ndeny if {")?
+        for payload in [
+            r#"{"roots":["one","two"],"policy":"a.rego"}"#,
+            r#"{"roots":["one","two"],"policy":"b.rego"}"#,
+            r#"{"roots":["one","two"]}"#,
+        ] {
+            let reply = http.call(.Post, "/api/call/policy.check", UI_AUTH, payload)
+            assert reply.status == 400
+            assert std.bytes.to_str(reply.body.as_bytes())? == failure(["tool", "call", "policy.check", "--json-arg", payload.clone()])?.trim()
         }
     }
 }

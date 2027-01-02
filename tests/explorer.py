@@ -46,9 +46,104 @@ def replay(page):
     args = shlex.split(page.evaluate("navigator.clipboard.readText()"))
     assert args[0] == "./mission_control"
     # Never execute clipboard text through a shell.
-    output = subprocess.check_output([CLI, *args[1:]], timeout=10)
-    assert shown == json.loads(output)
+    result = subprocess.run([CLI, *args[1:]], capture_output=True, timeout=10)
+    expected = 0
+    if isinstance(shown, dict) and "findings" in shown:
+        assert args[1:3] == ["policy", "check"] and args[-2:] == [shown["policy"], "--json"]
+        expected = int(any(f["severity"] == "Error" for f in shown["findings"]))
+    assert result.returncode == expected and not result.stderr, result
+    assert shown == json.loads(result.stdout)
     return shown
+
+
+def navigation(page):
+    expect(page.locator("#knowledge")).to_have_attribute("aria-current", "page")
+    expect(page.locator("#projectName")).to_have_text("Harbor Desk")
+    page.locator("#swap").click()
+    page.locator("#projects").get_by_text("Moonrockz").click()
+    expect(page.locator("#details h3")).to_have_text("Review the host upgrade")
+    page.locator("#back").click()
+    expect(page.locator("#left")).to_have_value("First human reply time")
+    page.locator("#forward").click()
+    expect(page.locator("#workspace")).to_have_value("Moonrockz")
+    page.locator("#collapse").click()
+    expect(page.locator(".sidebar")).to_be_hidden()
+    page.locator("#expand").click()
+    page.locator("#inspector").click()
+    expect(page.locator("#details")).to_be_hidden()
+    page.locator("#inspector").click()
+    page.locator("#zen").click()
+    expect(page.locator(".strip")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("#details")).to_be_visible()
+    page.keyboard.press("Control+k")
+    page.locator("dialog input").fill("policy.check")
+    page.keyboard.press("Enter")
+    expect(page.locator("#projectName")).to_have_text("Decisions")
+    page.locator("#problems").click()
+    expect(page.locator("#drawerContent")).to_contain_text("decision-needs-owner")
+    page.locator("#impact").click()
+    expect(page.locator("#drawerContent")).to_contain_text("No problems")
+    page.locator("#closeDrawer").click()
+    page.keyboard.press("1")
+    expect(page.locator("#startPage")).to_be_visible()
+    page.locator("#homeProjects").get_by_text("Morphir").click()
+    expect(page.locator("#details h3")).to_have_text("Read a versioned V4 file in MoonBit")
+    page.locator("#home").click()
+    page.keyboard.press("5")
+    expect(page.locator("#workspace")).to_have_value("Morphir")
+    assert page.evaluate("!JSON.stringify(localStorage).includes('Morphir')")
+
+
+def appearance(page):
+    root = page.locator("html")
+    expect(root).to_have_attribute("data-scheme", "moonrockz")
+    page.emulate_media(color_scheme="dark", contrast="more")
+    expect(root).to_have_attribute("data-dark", "true")
+    expect(root).to_have_attribute("data-high", "true")
+    page.locator("#appearance").click()
+    expect(root).to_have_attribute("data-appearance", "light")
+    page.locator("#settings").click()
+    expect(page.locator("#schemes button")).to_have_text([
+        "Moonrockz", "Minimal", "Halloween", "Cobalt", "Emerald",
+        "Monokai", "GitHub", "VS Code", "Claude Code",
+    ])
+    for mode in ["light", "dark"]:
+        page.locator(f"#modes [value='{mode}']").click()
+        for contrast in ["standard", "high"]:
+            page.locator(f"#contrast [value='{contrast}']").click()
+            for scheme in page.locator("#schemes button").all():
+                scheme.click()
+                expect(root).to_have_attribute("data-scheme", scheme.get_attribute("value"))
+                assert scheme.evaluate("""tile => {
+                  const vars = getComputedStyle(document.documentElement)
+                  return ['--fg','--bg','--card','--primary','--on-primary'].every(key =>
+                    /^#[0-9a-f]{6}$/.test(vars.getPropertyValue(key)) &&
+                    vars.getPropertyValue(key) === getComputedStyle(tile).getPropertyValue(key))
+                }""")
+    page.locator("#schemes [value='github']").click()
+    page.locator("#presentation [value='icons-only']").click()
+    page.locator("#wrap [value='on']").click()
+    page.locator("#return").click()
+    expect(page.locator("#knowledge span")).to_be_hidden()
+    page.reload()
+    expect(page.locator("#details h3")).to_have_text("Review the bot pilot")
+    expect(root).to_have_attribute("data-scheme", "github")
+    expect(root).to_have_attribute("data-appearance", "dark")
+    expect(root).to_have_attribute("data-contrast", "high")
+    expect(root).to_have_attribute("data-word-wrap", "on")
+    expect(root).to_have_attribute("data-sidebar-presentation", "icons-only")
+    assert root.evaluate("e => getComputedStyle(e).getPropertyValue('--card')") == "#0e1218"
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator("#settings").click()
+    expect(page.locator("#preferences")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#mobileReturn").click()
+    page.locator("#quickFind").click()
+    page.locator("dialog input").fill("decisions")
+    page.keyboard.press("Enter")
+    expect(page.locator("#findings article")).to_be_visible()
+    assert replay(page)["documents_checked"] == 2
 
 
 def examples(page):
@@ -57,7 +152,9 @@ def examples(page):
     for tool in json.loads(subprocess.check_output([CLI, "tool", "list", "--json"])):
         if not tool.get("ui_action"):
             continue
-        expect(page.locator("#actions")).to_contain_text(tool["ui_action"])
+        if tool["namespace"] == "impact":
+            expect(page.locator("#actions")).to_contain_text(tool["ui_action"])
+        expect(page.locator("dialog")).to_contain_text(tool["ui_action"])
         expect(page.locator("dialog")).to_contain_text(tool["id"])
     page.locator("#close").click()
     # One root is a dependent of the other. The graph must still lay out all terms.
@@ -127,7 +224,121 @@ def custom(browser):
             page.locator("#run").click()
             expect(page.locator("#details h3")).to_have_text("Jo's <b>item</b>")
             assert replay(page)[0]["term"]["iri"] == "urn:item"
+            page.locator("#policies").click()
+            expect(page.locator("#noPolicy")).to_contain_text("--policy")
+            expect(page.locator("#run")).to_be_hidden()
+            expect(page.locator("#json")).to_be_hidden()
+            page.locator("#impact").click()
+            expect(page.locator("#details h3")).to_have_text("Jo's <b>item</b>")
         assert file.read_bytes() == data
+
+
+def decisions(page):
+    page.locator("#tools").click()
+    page.get_by_role("button", name="Open Check policy").click()
+    expect(page.locator("#workbench h1")).to_have_text("Policy explorer")
+    expect(page.locator("#run")).to_have_text("Check policy")
+    expect(page.locator("#package")).to_have_text("okf.decisions")
+    expect(page.locator("#rules")).to_have_text("decision-needs-owner")
+    expect(page.locator("#report")).to_contain_text("2 documents checked")
+    finding = page.locator("#findings article")
+    expect(finding).to_have_count(1)
+    expect(finding.locator(".badge")).to_have_text("Error")
+    expect(finding).to_contain_text("accepted decision has no owner")
+    expect(finding).to_contain_text("Add `owner` to frontmatter.")
+    finding.get_by_title("Copy location").click()
+    page.wait_for_function(
+        "async () => await navigator.clipboard.readText() === 'examples/decisions/kb:/0001-missing-owner.md'"
+    )
+    page.locator("#severity .Warning").click()
+    expect(page.locator("#findings")).to_contain_text("No findings at this severity")
+    # Filtering does not change the underlying report or the copied CLI.
+    assert replay(page)["findings"][0]["severity"] == "Error"
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator("#severity .Error").click()
+    expect(finding).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#impact").click()
+    expect(page.locator("#workspace")).to_have_value("Harbor Desk")
+    expect(page.locator("#details h3")).to_have_text("Review the bot pilot")
+
+
+def custom_policies(browser):
+    with tempfile.TemporaryDirectory(prefix="Jo's policies ") as root:
+        first = Path(root) / "first"
+        second = Path(root) / "second"
+        first.mkdir()
+        second.mkdir()
+        (first / "note.md").write_text("# Note")
+        decision = second / "decision.md"
+        decision.write_text("---\ntype: Decision\nstatus: accepted\n---\n# New")
+        owners = Path(root) / "owners.rego"
+        owners.write_bytes(Path("examples/decisions/decisions.rego").read_bytes())
+        audit = Path(root) / "audit.rego"
+        audit.write_text("""package audit
+# METADATA
+# custom:
+#   okf:
+#     rule: check-note
+#     severity: warn
+notes contains finding if {
+    some doc in input.documents
+    doc.path == "/note.md"
+    print("checked", doc.path)
+    finding := {"bundle": doc.bundle, "path": doc.path, "line": 1, "message": "<b>check note</b>"}
+}
+
+# METADATA
+# description: Review all decisions
+# custom:
+#   okf:
+#     rule: review
+#     severity: info
+review if { true }
+""")
+        with session(browser, first, "--with", second, "--policy", owners, "--policy", audit) as page:
+            expect(page.locator("#rootCount")).to_have_text("2 folders")
+            page.locator("#roots").click()
+            expect(page.locator("dialog pre")).to_have_text([
+                str(first), str(second), str(owners), str(audit),
+                "./mission_control ui ROOT [--with ROOT]… [--policy FILE]…",
+            ])
+            page.locator("#close").click()
+            assert replay(page)["findings"][0]["bundle"] == str(second)
+            decision.write_text("---\ntype: Decision\nstatus: accepted\nowner: Core\n---\n# New")
+            page.locator("#run").click()
+            expect(page.locator("#findings")).to_have_text("No findings.")
+            assert replay(page)["findings"] == []
+            page.locator("#policy").select_option(str(audit))
+            expect(page.locator("#diagnostics")).to_have_text("checked /note.md")
+            page.locator("#logs").click()
+            expect(page.locator("#drawerContent")).to_have_text("checked /note.md")
+            page.locator("#closeDrawer").click()
+            expect(page.locator("#findings article")).to_have_count(2)
+            page.locator("#severity .Warning").click()
+            expect(page.locator("#findings h3")).to_have_text("<b>check note</b>")
+            expect(page.locator("#findings")).to_contain_text(str(first) + ":/note.md:1")
+            page.locator("#severity .Info").click()
+            expect(page.locator("#findings h3")).to_have_text("Review all decisions")
+            assert replay(page)["rules_checked"] == ["check-note", "review"]
+            audit.write_text("package broken\nwhat if {")
+            page.locator("#run").click()
+            expect(page.locator("#message")).to_contain_text("InvalidPolicy")
+            expect(page.locator("#report")).to_be_hidden()
+            expect(page.locator("#json")).to_be_hidden()
+            audit.unlink()
+            page.locator("#run").click()
+            expect(page.locator("#message")).to_contain_text("Cannot inspect")
+            page.locator("#policy").select_option(str(owners))
+            expect(page.locator("#findings")).to_have_text("No findings.")
+            for index in range(10):
+                (second / f"missing-{index}.md").write_text("---\ntype: Decision\nstatus: accepted\n---\n")
+            page.locator("#run").click()
+            expect(page.locator("#findings article")).to_have_count(10)
+            expect(page.locator("#json")).to_be_in_viewport()
+            page.locator("#findings article").last.scroll_into_view_if_needed()
+            expect(page.locator("#severity")).to_be_in_viewport()
+            assert len(replay(page)["findings"]) == 10
 
 
 if __name__ == "__main__":
@@ -135,6 +346,13 @@ if __name__ == "__main__":
         browser = p.chromium.launch(channel="chrome")
         with session(browser) as page:
             examples(page)
+        with session(browser) as page:
+            decisions(page)
+        with session(browser) as page:
+            navigation(page)
+        with session(browser) as page:
+            appearance(page)
         custom(browser)
+        custom_policies(browser)
         browser.close()
-    print("Impact explorer passed in Chrome")
+    print("Shell, themes, impact and policy explorers passed in Chrome")

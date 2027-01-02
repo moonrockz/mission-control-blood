@@ -1,11 +1,13 @@
 namespace mission_control
 
-priv const UI_HELP: str = "Usage: mission_control ui [ROOT [--with ROOT]...]\nStart the local impact explorer from the repository root. Without roots, use bundled examples.\n"
+priv const UI_HELP: str = "Usage: mission_control ui [ROOT [--with ROOT]... [--policy FILE]...]\nStart the local impact and policy explorers from the repository root. Without roots, use bundled examples.\nRepeat --policy to select trusted Rego files for these folders.\n"
 
 @derive(std.Json)
 priv struct Workspace {
     name: str,
     roots: Vec<str>,
+    impact: bool = true,
+    policies: Vec<str> = [],
     left: str = "",
     right: str = "",
     start: str = "",
@@ -26,26 +28,41 @@ priv fn workspaces(args: [str]) -> Vec<Workspace> fails { Problem } {
                 left: "Host failures", right: "Successful completion", start: "Review the host upgrade" },
             Workspace { name: "Morphir", roots: ["examples/morphir/spec", "examples/morphir/moonbit"],
                 left: "IR format version", right: "V4 JSON profile", start: "Read a versioned V4 file in MoonBit" },
+            Workspace { name: "Decisions", roots: ["examples/decisions/kb"], impact: false,
+                policies: ["examples/decisions/decisions.rego"] },
         ]
     }
-    let roots: Vec<str> = []
-    let i = 0u64
-    for arg in args {
-        if i % 2 == 0 && !arg.starts_with("--") && !arg.trim().is_empty() && !roots.contains(arg) {
-            roots.push(arg.clone())
-        } else if i % 2 == 0 || arg != "--with" {
+    if args.len() % 2 == 0 || args[0].starts_with("--") || args[0].trim().is_empty() {
+        fail Problem { code: .InvalidRequest, message: UI_HELP }
+    }
+    let roots: Vec<str> = [args[0].clone()]
+    let policies: Vec<str> = []
+    let i = 1u64
+    while i < args.len() {
+        let path = args[i + 1]
+        if path.starts_with("--") || path.trim().is_empty() {
             fail Problem { code: .InvalidRequest, message: UI_HELP }
         }
-        i += 1
+        if args[i] == "--with" && policies.is_empty() && !roots.contains(path) {
+            roots.push(path.clone())
+        } else if args[i] == "--policy" && !policies.contains(path) {
+            policies.push(path.clone())
+        } else {
+            fail Problem { code: .InvalidRequest, message: UI_HELP }
+        }
+        i += 2
     }
-    if i % 2 == 0 { fail Problem { code: .InvalidRequest, message: UI_HELP } }
-    [Workspace { name: "Selected folders", roots }]
+    [Workspace { name: "Selected folders", roots, policies }]
 }
 
 // Only complete, ordered selections made at launch can reach the filesystem.
 priv fn permitted(choices: [Workspace], request: Request) -> bool {
     for choice in choices {
-        if choice.roots.view_of() == request.roots() { return true }
+        if choice.roots.view_of() != request.roots() { continue }
+        match request {
+            .Compare | .Explain => if choice.impact { return true },
+            .PolicyCheck(q) => if choice.policies.contains(q.policy) { return true },
+        }
     }
     false
 }
@@ -77,6 +94,9 @@ priv layer Explorer(move host: str, move token: str, move catalog: Catalog): htt
         b.add(.Get, "/logo.png", 4)?
         b.add(.Get, "/api/catalog", 5)?
         b.add(.Post, "/api/call/{id}", 6)?
+        b.add(.Get, "/theme.js", 7)?
+        b.add(.Get, "/shell.js", 8)?
+        b.add(.Get, "/shell.css", 9)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -96,6 +116,9 @@ priv layer Explorer(move host: str, move token: str, move catalog: Catalog): htt
             6 => web_call(catalog.workspaces, req.param(0) ?? "", std.bytes.to_str(req.body_bytes()) ?? "") catch {
                 problem => http.Response.json(400, problem),
             },
+            7 => asset("web/theme.js", "text/javascript; charset=utf-8"),
+            8 => asset("web/shell.js", "text/javascript; charset=utf-8"),
+            9 => asset("web/shell.css", "text/css; charset=utf-8"),
             _ => http.Response.status(404),
         }
         response.with_header("Cache-Control", "no-store")

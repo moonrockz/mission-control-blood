@@ -52,8 +52,9 @@ pub fn Handler.spec(handler: Handler) -> ToolSpec {
             operands: "TERM", description: "Follow prerequisites to their definitions and sources.",
         },
         .PolicyCheck => ToolSpec {
-            id: "policy.check", handler, namespace_name: "policy", cli: "policy check", alias: "check",
-            operands: "POLICY", description: "Evaluate a Rego policy against Markdown documents in local roots.",
+            id: "policy.check", handler, namespace_name: "policy", ui_action: .Some("Check policy"), cli: "policy check", alias: "check",
+            operands: "POLICY", scope: "selected local roots and policy file",
+            description: "Evaluate a Rego policy against Markdown documents in local roots.",
         },
     }
 }
