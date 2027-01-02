@@ -32,7 +32,7 @@ mise x github:anomalyco/blood@0.0.30 -- blood run -- impact compare examples/har
 
 The first run needs Git and network access to fetch
 [Moon-Lander Blood 0.15.0](https://github.com/moonrockz/moon-lander-blood/tree/c9d8db7a24c1f84df05a31e73d6699f9c0478f37),
-[Rego Blood 0.1.3](https://github.com/moonrockz/rego.blood/releases/tag/v0.1.3)
+[Rego Blood 0.1.5](https://github.com/moonrockz/rego.blood/releases/tag/v0.1.5)
 and the [locked Blood packages](package.lock), including `toml` and `http`.
 Mise also downloads [Blood](https://github.com/anomalyco/blood) if needed.
 If Blood 0.0.30 is on your path, start each command at `blood run`.
