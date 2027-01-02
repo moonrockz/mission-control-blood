@@ -25,7 +25,7 @@ and mascot are transparent 1254 × 1254 PNGs. Both icon masters are 1024 × 1024
 
 The macOS master places an 824-pixel navy tile inside a transparent
 1024-pixel canvas. Keep the margin when exporting. The desktop and web
-files are available for reuse. This repository currently ships a CLI.
+files are available for reuse. The local impact explorer uses the 192-pixel icon.
 
 ## Design references
 
