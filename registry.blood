@@ -2,7 +2,7 @@ namespace mission_control
 
 /// Closed set of local handlers. Listing and describing them needs no workspace.
 @derive(Copy, Eq, std.Json, std.JsonSchema)
-pub enum Handler { Compare, Explain, PolicyCheck }
+pub enum Handler { Compare, Explain, PolicyCheck, PolicyAssess }
 
 @derive(std.Json)
 pub struct ToolSpec {
@@ -31,7 +31,7 @@ pub struct ToolDescription {
 }
 
 pub fn registry() -> Vec<ToolSpec> {
-    [Handler.Compare.spec(), Handler.Explain.spec(), Handler.PolicyCheck.spec()]
+    [Handler.Compare.spec(), Handler.Explain.spec(), Handler.PolicyCheck.spec(), Handler.PolicyAssess.spec()]
 }
 
 pub fn lookup(id: str) -> Handler fails { Problem } {
@@ -56,6 +56,11 @@ pub fn Handler.spec(handler: Handler) -> ToolSpec {
             operands: "POLICY", scope: "selected local roots and policy file",
             description: "Evaluate a Rego policy against Markdown documents in local roots.",
         },
+        .PolicyAssess => ToolSpec {
+            id: "policy.assess", handler, namespace_name: "policy", ui_action: .Some("Assess & score"), cli: "policy assess", alias: "assess",
+            operands: "POLICY", scope: "selected local roots and policy file",
+            description: "Classify, validate, and score documents, containers, and OKF bundles with exact-decimal rubrics.",
+        },
     }
 }
 
@@ -73,6 +78,10 @@ pub fn describe(handler: Handler) -> ToolDescription {
             PolicyCheckRequest.json_schema(), PolicyReport.json_schema(),
             "Supply one or more distinct, nonblank roots containing Markdown documents and a nonblank standalone .rego policy path exporting at least one custom.okf.rule.",
         ),
+        .PolicyAssess => (
+            PolicyAssessRequest.json_schema(), AssessmentResult.json_schema(),
+            "Supply one or more distinct, nonblank Markdown files or directories (OKF bundles, OpenSpec changes, Superpowers plans) and a YAML rule pack (.yaml/.yml) or standalone .rego policy.",
+        ),
     }
     ToolDescription {
         tool: handler.spec(), input_schema: input, output_schema: output, error_schema: Problem.json_schema(),
@@ -86,6 +95,7 @@ pub fn Handler.decode(handler: Handler, payload: str) -> Request fails { Problem
             .Compare => Request.Compare(std.json.decode<CompareRequest>(payload)?),
             .Explain => Request.Explain(std.json.decode<ExplainRequest>(payload)?),
             .PolicyCheck => Request.PolicyCheck(std.json.decode<PolicyCheckRequest>(payload)?),
+            .PolicyAssess => Request.PolicyAssess(std.json.decode<PolicyAssessRequest>(payload)?),
         }
     } catch {
         std.json.Bad { at, expected, .. } =>

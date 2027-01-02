@@ -21,12 +21,12 @@ test "each handler has one tool ID and unambiguous CLI paths" {
         assert lookup(spec.id)? == handler
         assert spec.handler == handler
         assert spec.version == "0.1.0"
-        let expected_ns = match handler { .Compare | .Explain => "impact", .PolicyCheck => "policy" }
+        let expected_ns = match handler { .Compare | .Explain => "impact", .PolicyCheck | .PolicyAssess => "policy" }
         assert spec.namespace_name == expected_ns
         assert spec.cli == "$expected_ns ${spec.alias}"
         let expected_scope = match handler {
             .Compare | .Explain => "selected local roots",
-            .PolicyCheck => "selected local roots and policy file",
+            .PolicyCheck | .PolicyAssess => "selected local roots and policy file",
         }
         assert spec.scope == expected_scope
         assert spec.effect == "read-only" && spec.exposure == "local-only"
@@ -34,12 +34,14 @@ test "each handler has one tool ID and unambiguous CLI paths" {
             .Compare => .Some("Compare impact"),
             .Explain => .Some("Explain dependencies"),
             .PolicyCheck => .Some("Check policy"),
+            .PolicyAssess => .Some("Assess & score"),
         }
         assert spec.ui_action == expected_ui
     }
     assert lookup("impact.compare")? == .Compare
     assert lookup("impact.explain")? == .Explain
     assert lookup("policy.check")? == .PolicyCheck
+    assert lookup("policy.assess")? == .PolicyAssess
     assert (try lookup("compare")).is_err()
 }
 
@@ -70,6 +72,10 @@ test "discovery works with an empty filesystem and both CLI paths share the same
                 .PolicyCheck => {
                     assert desc.input_schema.encode() == PolicyCheckRequest.json_schema().encode()
                     assert desc.output_schema.encode() == PolicyReport.json_schema().encode()
+                },
+                .PolicyAssess => {
+                    assert desc.input_schema.encode() == PolicyAssessRequest.json_schema().encode()
+                    assert desc.output_schema.encode() == AssessmentResult.json_schema().encode()
                 },
             }
         }

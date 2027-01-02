@@ -21,11 +21,20 @@ Package {
             caps: []
         }
         Dep {
-            name: "rego"
+            name: "okf"
             source: .Git {
-                url: "https://github.com/moonrockz/rego.blood.git"
-                tag: "v0.1.5"
-                path: "pkg/rego"
+                url: "https://github.com/moonrockz/okf.blood.git"
+                tag: "v0.1.0"
+                path: "pkg/okf"
+            }
+            caps: []
+        }
+        Dep {
+            name: "okf.rego"
+            source: .Git {
+                url: "https://github.com/moonrockz/okf.blood.git"
+                tag: "v0.1.0"
+                path: "pkg/okf.rego"
             }
             caps: []
         }

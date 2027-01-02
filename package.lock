@@ -1,6 +1,15 @@
 Lock {
   deps: [
     LockedDep {
+      name: "decimal"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
+      hash: "blake3:3b9d9435d397bcdbe2425ae16ad78a5918c50a1708a5103c3392372409a357f6"
+      path: "pkg/decimal"
+    }
+    LockedDep {
       name: "html"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
@@ -27,6 +36,26 @@ Lock {
       hash: "blake3:80afa95729ddd0d78f5190b955d9a3f785f33bd4dd0c9b40ed7ad6d3a7f75130"
       path: "pkg/moon_lander"
       deps: ["toml"]
+    }
+    LockedDep {
+      name: "okf"
+      url: "https://github.com/moonrockz/okf.blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "1a55fc23a123cef19c161e606227c595d7d41cb0"
+      hash: "blake3:a9f4200233ed5acc49665163c57e6c9325ff52c7fed56cf046d72dbc222bdac2"
+      path: "pkg/okf"
+      deps: ["decimal", "yaml"]
+    }
+    LockedDep {
+      name: "okf.rego"
+      url: "https://github.com/moonrockz/okf.blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "1a55fc23a123cef19c161e606227c595d7d41cb0"
+      hash: "blake3:03f8efe9a9098c67787899b73b8d9fa370745ad8e792dce6f03f9d1cea91ba25"
+      path: "pkg/okf.rego"
+      deps: ["okf", "rego"]
     }
     LockedDep {
       name: "rego"
@@ -73,6 +102,15 @@ Lock {
       commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
       hash: "blake3:e609907271f593f73a298009db1c7599a6af0f85f33134dc0a01f820fcc58b24"
       path: "pkg/toml"
+    }
+    LockedDep {
+      name: "yaml"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
+      hash: "blake3:f539986e616f05daf0702f54ca9af1760a7d30eaeccb40ad11eff20d3739e9a0"
+      path: "pkg/yaml"
     }
   ]
 }

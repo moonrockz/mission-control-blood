@@ -171,11 +171,12 @@
                 <h2>Findings<small id="documents"></small></h2>
                 <div id="severity" role="group" aria-label="Filter by severity"></div>
               </div>
+              <div id="scorecards" hidden></div>
               <div id="findings" aria-live="polite"></div>
             </div>
             <aside aria-label="Policy details">
-              <h2><i data-icon="shield"></i>Policy details</h2>
-              <p>Package</p>
+              <h2 id="policyDetailsHeading"><i data-icon="shield"></i>Policy details</h2>
+              <p id="packageLabel">Package</p>
               <code id="package"></code>
               <h4 id="ruleCount"></h4>
               <div id="rules"></div>

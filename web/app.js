@@ -114,19 +114,23 @@ async function api(path, payload) {
 let catalog,
   workspace,
   impactWorkspaces,
+  policyWorkspaces,
   policyWorkspace,
   impactTool,
   tool,
   result,
   revision = 0
 const compare = () => tool.id === 'impact.compare'
-const policy = () => tool.id === 'policy.check'
+const checkingPolicy = () => tool.id === 'policy.check'
+const assessing = () => tool.id === 'policy.assess'
+const policy = () => checkingPolicy() || assessing()
 const inputs = ['left', 'right', 'start']
 // Keep form fields in CLI operand order for each registered request.
 const fields = {
   'impact.compare': ['left', 'right'],
   'impact.explain': ['start'],
   'policy.check': ['policy'],
+  'policy.assess': ['policy'],
 }
 function payload() {
   const request = { roots: workspace.roots }
@@ -178,19 +182,42 @@ function chooseWorkspace() {
   for (const id of inputs) $(id).value = choice[id]
   activate(impactTool)
 }
-function activate(next) {
+function selectPolicyWorkspace(nextWorkspace) {
+  policyWorkspace = nextWorkspace
+  $('policy').replaceChildren()
+  for (const path of policyWorkspace?.policies ?? []) $('policy').add(new Option(path, path))
+}
+function defaultPolicyWorkspaceFor(nextTool) {
+  if (nextTool.id === 'policy.assess') {
+    return (
+      policyWorkspaces.find((w) => w.policies.some((p) => p.endsWith('.yaml') || p.endsWith('.yml'))) ||
+      policyWorkspaces[0]
+    )
+  }
+  return policyWorkspaces.find((w) => w.policies.some((p) => p.endsWith('.rego'))) || policyWorkspaces[0]
+}
+function activate(next, preferredWorkspace) {
   tool = next
   const checking = policy()
   if (!checking) impactTool = tool
+  if (checking) {
+    const target = preferredWorkspace || (policyWorkspace && (assessing() || policyWorkspace.policies.some((p) => p.endsWith('.rego'))) ? policyWorkspace : defaultPolicyWorkspaceFor(tool))
+    if (preferredWorkspace || (!assessing() && !policyWorkspace?.policies.some((p) => p.endsWith('.rego'))) || (assessing() && !preferredWorkspace && !policyWorkspace)) {
+      selectPolicyWorkspace(target)
+    } else if (assessing() && !preferredWorkspace && policyWorkspace?.policies.every((p) => p.endsWith('.rego')) && policyWorkspaces.some((w) => w.policies.some((p) => p.endsWith('.yaml') || p.endsWith('.yml')))) {
+      selectPolicyWorkspace(defaultPolicyWorkspaceFor(tool))
+    }
+  }
   workspace = checking && policyWorkspace ? policyWorkspace : impactWorkspaces[$('workspace').selectedIndex]
   const folders = workspace.roots.length === 1 ? '1 folder' : workspace.roots.length + ' folders'
   $('rootCount').textContent = folders
   $('impact').setAttribute('aria-pressed', !checking)
   $('policies').setAttribute('aria-pressed', checking)
-  const title = checking ? 'Policy explorer' : 'Impact explorer'
+  const title = assessing() ? 'Assessment explorer' : checking ? 'Policy explorer' : 'Impact explorer'
   document.querySelector('#workbench h1').textContent = title
   $('workspace').parentElement.hidden = $('actions').hidden = checking
   $('policy').disabled = $('policy').parentElement.hidden = $('policyHeading').hidden = !checking
+  $('policyHeading').textContent = assessing() ? 'Rule pack or policy' : 'Rego policy'
   workspaceShell.visit(tool, workspace)
   const missingPolicy = checking && !policyWorkspace
   $('noPolicy').hidden = !missingPolicy
@@ -228,7 +255,8 @@ async function run() {
     result = data
     $(policy() ? 'report' : 'result').hidden = $('json').hidden = false
     $('message').hidden = true
-    if (policy()) renderPolicy(data)
+    if (assessing()) renderAssessment(data)
+    else if (checkingPolicy()) renderPolicy(data)
     else render()
     $('run').disabled = false
   } catch (error) {
@@ -261,6 +289,9 @@ function findingCard(finding) {
 }
 
 function renderPolicy(report) {
+  $('scorecards').hidden = true
+  $('scorecards').replaceChildren()
+  $('packageLabel').textContent = 'Package'
   const { documents_checked, rules_checked, diagnostics, findings } = report
   $('summary').textContent = [tool.id + ' v' + tool.version, tool.effect].join('  ·  ')
   workspaceShell.updatePanel(
@@ -298,6 +329,161 @@ function renderPolicy(report) {
   filter('All')
   workspaceShell.setTargets(
     findings.map((finding, index) => ({
+      title: finding.rule,
+      detail: locationOf(finding),
+      glyph: 'file',
+      run() {
+        filter('All')
+        const card = $('findings').children[index]
+        card.tabIndex = -1
+        card.focus()
+        card.scrollIntoView({ block: 'center' })
+      },
+    })),
+  )
+}
+
+function subjectLocation(subject) {
+  if (!subject) return ''
+  if ('Document' in subject) {
+    const { bundle, path } = subject.Document
+    return (bundle ? bundle + ':' : '') + path
+  }
+  if ('Stray' in subject) return subject.Stray.path
+  if ('Pack' in subject) return subject.Pack.path
+  if ('Profile' in subject) return 'profile ' + subject.Profile.name
+  return 'configuration'
+}
+
+function outcomeBadge(outcome) {
+  if (outcome && typeof outcome === 'object' && 'Scored' in outcome) {
+    const { score, grade } = outcome.Scored
+    const cls = grade === 'A' ? 'gradeA' : grade === 'B' ? 'gradeB' : grade === 'C' ? 'gradeC' : 'gradeLow'
+    return el('span', score + ' · ' + grade, 'badge ' + cls)
+  }
+  return el('span', 'Unscored', 'badge')
+}
+
+function targetDisplay(target) {
+  if (target && 'Container' in target) return target.Container.container.label
+  if (target && 'Resource' in target) {
+    const { bundle, path } = target.Resource
+    return (bundle ? bundle + ':' : '') + path
+  }
+  return ''
+}
+
+function renderAssessment(data) {
+  const { report } = data
+  const { documents_checked, rules_checked, diagnostics, findings, rubric, document_scorecards, container_scorecards, rule_problems } = report
+  const normalizedFindings = findings.map((f) => ({
+    rule: f.rule,
+    severity: f.severity,
+    bundle: 'Document' in f.subject ? f.subject.Document.bundle : '',
+    path: 'Document' in f.subject ? f.subject.Document.path : subjectLocation(f.subject),
+    line: f.line,
+    message: f.message,
+    hint: f.hint,
+  }))
+
+  $('summary').textContent = [tool.id + ' v' + tool.version, rubric.digest, report.passed ? 'Gate passed' : 'Gate failed'].join('  ·  ')
+  workspaceShell.updatePanel(
+    [
+      ...rule_problems.map((rp) => ['Problem', rp.rule ?? 'plan', rp.subject, rp.message].join(' · ')),
+      ...normalizedFindings.map((f) => [f.severity, f.rule, locationOf(f), f.message].join(' · ')),
+    ],
+    diagnostics,
+  )
+  $('packageLabel').textContent = 'Rubric digest'
+  $('package').textContent = rubric.digest
+  $('ruleCount').textContent = 'Rules checked · ' + rules_checked.length
+  $('rules').replaceChildren(...rules_checked.map((id) => el('code', id)))
+  $('diagnosticCount').textContent = 'Diagnostics · ' + diagnostics.length
+  document.querySelector('.findings').scrollTop = 0
+  $('diagnostics').replaceChildren(...diagnostics.map((text) => el('pre', text)))
+  if (!diagnostics.length) $('diagnostics').append(el('p', 'No diagnostic output.'))
+  $('documents').textContent =
+    documents_checked + (documents_checked === 1 ? ' document checked' : ' documents checked')
+
+  const cards = $('scorecards')
+  cards.hidden = false
+  cards.replaceChildren()
+
+  const banner = el('div', '', 'gateBanner ' + (report.passed ? 'passed' : 'failed'))
+  banner.append(
+    el('span', report.passed ? 'Gate PASSED' : 'Gate FAILED', 'badge ' + (report.passed ? 'gradeA' : 'Error')),
+    el('p', report.approval_notice),
+  )
+  cards.append(banner)
+
+  if (container_scorecards.length) {
+    const sec = el('div', '', 'scoreGroup')
+    sec.append(el('h3', 'Containers'))
+    for (const c of container_scorecards) {
+      const row = el('div', '', 'scoreRow')
+      const meta = el('div', '', 'scoreMeta')
+      meta.append(el('strong', targetDisplay(c.target)))
+      const detail = c.scored_count + ' scored member' + (c.scored_count === 1 ? '' : 's') + (c.lowest ? ' · lowest ' + c.lowest.label + ' (' + c.lowest.score + ')' : '')
+      meta.append(el('small', detail))
+      row.append(meta, outcomeBadge(c.outcome))
+      sec.append(row)
+    }
+    cards.append(sec)
+  }
+
+  if (document_scorecards.length) {
+    const sec = el('div', '', 'scoreGroup')
+    sec.append(el('h3', 'Documents'))
+    for (const d of document_scorecards) {
+      const row = el('div', '', 'scoreRow')
+      const meta = el('div', '', 'scoreMeta')
+      meta.append(el('strong', targetDisplay(d.target)))
+      if (d.entries.length) {
+        const parts = el('div', '', 'partChips')
+        for (const e of d.entries) {
+          const scoreTxt = e.outcome && 'Scored' in e.outcome ? e.outcome.Scored.score : 'unscored'
+          parts.append(el('code', e.label + ' · ' + scoreTxt))
+        }
+        meta.append(parts)
+      }
+      row.append(meta, outcomeBadge(d.outcome))
+      sec.append(row)
+    }
+    cards.append(sec)
+  }
+
+  if (rule_problems.length) {
+    const sec = el('div', '', 'scoreGroup')
+    sec.append(el('h3', 'Rule problems (excluded from scores)'))
+    for (const rp of rule_problems) {
+      const row = el('div', '', 'scoreRow')
+      row.append(el('code', (rp.rule ? rp.rule + ' · ' : '') + rp.subject + ': ' + rp.message))
+      sec.append(row)
+    }
+    cards.append(sec)
+  }
+
+  function filter(level) {
+    for (const b of $('severity').children) b.setAttribute('aria-pressed', b.dataset.level === level)
+    const visible = normalizedFindings.filter((f) => level === 'All' || f.severity === level)
+    $('findings').replaceChildren(...visible.map(findingCard))
+    if (!visible.length) {
+      const empty = el('p', normalizedFindings.length ? 'No findings at this severity.' : 'No findings.', 'empty')
+      if (!normalizedFindings.length) empty.prepend(icon('check'))
+      $('findings').append(empty)
+    }
+  }
+  $('severity').replaceChildren()
+  for (const level of ['All', 'Error', 'Warning', 'Info']) {
+    const count = level === 'All' ? normalizedFindings.length : normalizedFindings.filter((f) => f.severity === level).length
+    const chip = button(level, () => filter(level), level)
+    chip.dataset.level = level
+    chip.append(el('b', count))
+    $('severity').append(chip)
+  }
+  filter('All')
+  workspaceShell.setTargets(
+    normalizedFindings.map((finding, index) => ({
       title: finding.rule,
       detail: locationOf(finding),
       glyph: 'file',
@@ -597,9 +783,10 @@ function select(node) {
 async function init() {
   catalog = await api('catalog')
   impactWorkspaces = catalog.workspaces.filter((w) => w.impact)
-  policyWorkspace = catalog.workspaces.find((w) => w.policies.length)
+  policyWorkspaces = catalog.workspaces.filter((w) => w.policies.length)
+  policyWorkspace = policyWorkspaces.find((w) => w.policies.some((p) => p.endsWith('.rego'))) || policyWorkspaces[0]
   for (const { name } of impactWorkspaces) $('workspace').add(new Option(name))
-  for (const path of policyWorkspace?.policies ?? []) $('policy').add(new Option(path, path))
+  selectPolicyWorkspace(policyWorkspace)
   for (const { tool: t } of catalog.tools) {
     if (t.namespace !== 'impact') continue
     const action = button(t.ui_action, () => activate(t))
@@ -609,8 +796,9 @@ async function init() {
   }
   impactTool = catalog.tools.find((d) => d.tool.id === 'impact.compare').tool
   const policyTool = catalog.tools.find((d) => d.tool.id === 'policy.check').tool
+  const assessTool = catalog.tools.find((d) => d.tool.id === 'policy.assess').tool
   $('impact').onclick = () => activate(impactTool)
-  $('policies').onclick = () => activate(policyTool)
+  $('policies').onclick = () => activate(policyTool, defaultPolicyWorkspaceFor(policyTool))
   $('policy').onchange = run
   $('workspace').onchange = chooseWorkspace
   $('roots').onclick = () =>
@@ -652,8 +840,11 @@ async function init() {
     draw()
   }
   workspaceShell = shell(ui, catalog, activate, chooseWorkspace)
-  if (catalog.workspaces[0].policies.length) activate(policyTool)
-  else chooseWorkspace()
+  if (catalog.workspaces[0].policies.length) {
+    const first = catalog.workspaces[0]
+    const useAssess = first.policies.every((p) => p.endsWith('.yaml') || p.endsWith('.yml'))
+    activate(useAssess ? assessTool : policyTool, first)
+  } else chooseWorkspace()
 }
 init().catch((e) => {
   clear(e.message, true)

@@ -92,7 +92,7 @@ export function shell({ $, el, button, icon }, catalog, activate, chooseWorkspac
     cursor += step
     $('terms').replaceChildren()
     controls.forEach((id, i) => ($(id).value = previous.values[i]))
-    activate(previous.tool)
+    activate(previous.tool, previous.project.impact ? undefined : previous.project)
   }
   $('back').onclick = () => go(-1)
   $('forward').onclick = () => go(1)
@@ -108,14 +108,21 @@ export function shell({ $, el, button, icon }, catalog, activate, chooseWorkspac
   }
   for (const project of catalog.workspaces) {
     const action = () => {
-      if (!project.impact) return $('policies').click()
+      if (!project.impact) {
+        const hasYaml = project.policies.some((p) => p.endsWith('.yaml') || p.endsWith('.yml'))
+        const targetId = hasYaml ? 'policy.assess' : 'policy.check'
+        const targetTool = catalog.tools.find((d) => d.tool.id === targetId)?.tool
+        if (targetTool) return activate(targetTool, project)
+        return $('policies').click()
+      }
       $('workspace').value = project.name
       chooseWorkspace()
     }
     const count = project.roots.length
+    const hasYaml = project.policies.some((p) => p.endsWith('.yaml') || p.endsWith('.yml'))
     const args = [
       project.name,
-      count + (count === 1 ? ' folder' : ' folders') + ' · ' + (project.impact ? 'Impact' : 'Policies'),
+      count + (count === 1 ? ' folder' : ' folders') + ' · ' + (project.impact ? 'Impact' : hasYaml ? 'Assessments' : 'Policies'),
       'folder',
       action,
     ]

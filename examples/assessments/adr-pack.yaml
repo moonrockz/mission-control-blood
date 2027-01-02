@@ -1,0 +1,11 @@
+pack: suite-adr-scoring
+vocabulary:
+  - key: owner
+    description: Team or maintainer responsible for the decision
+rules:
+  - name: adr-owner
+    description: Every ADR must declare an owner.
+    severity: error
+    weight: 10
+    select: { type: ADR }
+    require: { fields: [owner] }

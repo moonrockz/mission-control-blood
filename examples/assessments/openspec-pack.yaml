@@ -1,0 +1,43 @@
+pack: openspec-scoring
+rules:
+  - name: openspec-requirement-no-scenario
+    description: Every requirement must include at least one scenario.
+    severity: error
+    weight: 8
+    select:
+      type: Requirements Specification
+      part:
+        type: Requirement
+    parts:
+      of: { type: Scenario }
+      min: 1
+  - name: requirement-scenario-limit
+    description: Keep each requirement focused to at most three scenarios.
+    severity: warn
+    weight: 0.5
+    select:
+      type: Requirements Specification
+      part:
+        type: Requirement
+    parts:
+      of: { type: Scenario }
+      min: 0
+      max: 3
+  - name: proposal-needs-owner
+    description: Every change proposal must declare an owner.
+    severity: error
+    weight: 15
+    select: { type: Change }
+    require: { fields: [owner] }
+  - name: design-needs-overview
+    description: Design documents should include an Overview section.
+    severity: warn
+    weight: 5
+    select: { type: Design }
+    section: Overview
+  - name: tasks-needs-heading
+    description: Task checklists should include a Tasks section.
+    severity: warn
+    weight: 5
+    select: { type: Tasks }
+    section: Tasks

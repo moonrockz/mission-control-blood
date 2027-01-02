@@ -120,3 +120,62 @@ priv fn render_policy(report: PolicyReport) -> str {
     out.push("\nSummary: $errors error(s), $warnings warning(s), $infos info(s).\n")
     out
 }
+
+priv fn outcome_text(outcome: okf.Outcome) -> str {
+    match outcome {
+        .Scored { score, grade } => "$score (${grade.label()})",
+        .Unscored => "unscored",
+    }
+}
+
+priv fn render_assessment(result: AssessmentResult) -> str {
+    let report = result.report
+    let out = "Assessment (${result.policy})\n"
+    out.push("Rubric: ${report.rubric.digest}  ·  ${report.documents_checked} document(s)  ·  ${report.rules_checked.len()} rule(s)\n")
+    if !report.container_scorecards.is_empty() {
+        out.push("\nContainers:\n")
+        for c in report.container_scorecards {
+            let lowest_txt = match c.lowest {
+                .Some(lo) => "  lowest ${lo.label} (${lo.score})",
+                .None => "",
+            }
+            out.push("  ${c.target.display_name()}  ${outcome_text(c.outcome)}  [${c.scored_count} scored member(s)$lowest_txt]\n")
+        }
+    }
+    if !report.document_scorecards.is_empty() {
+        out.push("\nDocuments:\n")
+        for d in report.document_scorecards {
+            out.push("  ${d.target.display_name()}  ${outcome_text(d.outcome)}  [${d.error_findings} error(s)]\n")
+            for entry in d.entries {
+                let line_txt = match entry.line { .Some(n) => ":$n", .None => "" }
+                out.push("    - ${entry.label}$line_txt  ${outcome_text(entry.outcome)}\n")
+            }
+        }
+    }
+    if !report.rule_problems.is_empty() {
+        out.push("\nRule Problems (not deducted from document scores):\n")
+        for rp in report.rule_problems {
+            let r_txt = match rp.rule { .Some(r) => "$r  ", .None => "" }
+            out.push("  [problem] $r_txt${rp.subject}: ${rp.message}\n")
+        }
+    }
+    if !report.diagnostics.is_empty() {
+        out.push("\nDiagnostics:\n")
+        for note in report.diagnostics { out.push("  $note\n") }
+    }
+    if report.findings.is_empty() {
+        out.push("\nNo findings.\n")
+    } else {
+        out.push("\nFindings:\n")
+        for f in report.findings {
+            let line_suffix = match f.line { .Some(n) => ":$n", .None => "" }
+            out.push("  [${f.severity.label()}] ${f.rule}  ${f.subject.display()}$line_suffix\n")
+            out.push("    ${f.message}\n")
+            if f.hint is .Some(h) { out.push("    Hint: $h\n") }
+        }
+    }
+    let gate = if report.passed { "PASSED" } else { "FAILED" }
+    out.push("\nGate: $gate (exit ${report.exit_code})\n")
+    out.push("Notice: ${report.approval_notice}\n")
+    out
+}

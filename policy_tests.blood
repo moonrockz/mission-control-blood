@@ -187,3 +187,72 @@ test "policy check rejects missing inputs, bad frontmatter and invalid requests"
         assert blank_policy is .Err(p) && p.code == .InvalidRequest
     }
 }
+
+test "policy assess scores bundled OpenSpec change container (97.17 spec and 95.54 container)" {
+    let root = "examples/assessments/openspec-change"
+    let pack = "examples/assessments/openspec-pack.yaml"
+    let req = PolicyAssessRequest { roots: [root.clone()], policy: pack.clone() }
+    provide { std.sys.SystemFs } {
+        let .PolicyAssessed(res) = dispatch(.PolicyAssess(req.clone()))? else { assert false; return }
+        assert res.policy == pack
+        assert res.report.documents_checked == 4
+        assert res.report.approval_granted == false
+        assert res.report.exit_code == 1
+        assert res.report.container_scorecards.len() == 1
+        let ccard = res.report.container_scorecards[0]
+        assert ccard.scored_count == 4
+        assert ccard.outcome == (okf.Outcome.Scored { score: "95.54", grade: .A })
+        assert ccard.lowest is .Some(lo) && lo.score == "85"
+
+        let expected = "${std.json.encode(res)}\n"
+        let (code1, out1, err1) = run_capture(["policy", "assess", root.clone(), pack.clone(), "--json"])?
+        assert code1 == 1 && err1 == "" && out1 == expected
+        let (code2, out2, err2) = run_capture(["assess", root.clone(), pack.clone(), "--json"])?
+        assert code2 == 1 && err2 == "" && out2 == expected
+        assert success(["tool", "call", "policy.assess", "--json-arg", std.json.encode(req)])? == expected
+
+        let (code_txt, out_txt, err_txt) = run_capture(["assess", root, pack])?
+        assert code_txt == 1 && err_txt == ""
+        assert out_txt.contains("Rubric: fnv1a64:")
+        assert out_txt.contains("95.54 (A)")
+        assert out_txt.contains("97.17 (A)")
+        assert out_txt.contains("Gate: FAILED (exit 1)")
+        assert out_txt.contains("never grants human approval")
+    }
+}
+
+test "policy assess reproduces suite adr-owner 100 -> 90 -> 100 on single ADR file and respects min-score/strict" {
+    let adr_pack = provide { std.sys.SystemFs } { std.sys.Fs.read_text("examples/assessments/adr-pack.yaml")? }
+    provide { std.sys.MemFs } {
+        std.sys.write_text("adr-pack.yaml", adr_pack)?
+        let with_owner = "---\ntype: ADR\ntitle: Share policy contracts\nowner: Suite maintainers\nstatus: stable\n---\n# ADR\n"
+        let without_owner = "---\ntype: ADR\ntitle: Share policy contracts\nstatus: stable\n---\n# ADR\n"
+
+        // Case 1: owner present -> score 100, exit 0
+        std.sys.write_text("0005.md", with_owner)?
+        let (c1, out1, err1) = run_capture(["assess", "0005.md", "adr-pack.yaml", "--json"])?
+        assert c1 == 0 && err1 == ""
+        let r1 = std.json.decode<AssessmentResult>(out1)?
+        assert r1.report.passed && r1.report.findings.is_empty()
+        assert r1.report.document_scorecards[0].outcome == (okf.Outcome.Scored { score: "100", grade: .A })
+
+        // Case 2: owner removed -> score 90, 1 error finding, exit 1
+        std.sys.write_text("0005.md", without_owner)?
+        let (c2, out2, err2) = run_capture(["assess", "0005.md", "adr-pack.yaml", "--json"])?
+        assert c2 == 1 && err2 == ""
+        let r2 = std.json.decode<AssessmentResult>(out2)?
+        assert !r2.report.passed && r2.report.findings.len() == 1 && r2.report.findings[0].rule == "adr-owner"
+        assert r2.report.document_scorecards[0].outcome == (okf.Outcome.Scored { score: "90", grade: .A })
+
+        // Case 3: owner restored -> score 100, exit 0
+        std.sys.write_text("0005.md", with_owner)?
+        let (c3, out3, err3) = run_capture(["assess", "0005.md", "adr-pack.yaml", "--min-score", "95", "--json"])?
+        assert c3 == 0 && err3 == ""
+        let r3 = std.json.decode<AssessmentResult>(out3)?
+        assert r3.report.passed && r3.report.document_scorecards[0].outcome == (okf.Outcome.Scored { score: "100", grade: .A })
+
+        // Invalid min_score rejected cleanly
+        let bad_ms = try dispatch(.PolicyAssess(.{ roots: ["0005.md"], policy: "adr-pack.yaml", min_score: .Some("101") }))
+        assert bad_ms is .Err(p) && p.code == .InvalidRequest
+    }
+}

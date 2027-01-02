@@ -31,16 +31,27 @@ pub struct PolicyCheckRequest {
     pub policy: str,
 }
 
+@derive(std.Json, std.JsonSchema)
+@std.Json(deny_unknown_fields)
+pub struct PolicyAssessRequest {
+    pub roots: Vec<str>,
+    pub policy: str,
+    pub strict: bool = false,
+    pub min_score: Option<str> = .None,
+}
+
 pub enum Request {
     Compare(CompareRequest),
     Explain(ExplainRequest),
     PolicyCheck(PolicyCheckRequest),
+    PolicyAssess(PolicyAssessRequest),
 }
 
 pub enum Reply {
     Compared(Vec<Report>),
     Explained(Vec<Entry>),
     PolicyChecked(PolicyReport),
+    PolicyAssessed(AssessmentResult),
 }
 
 pub fn Request.roots(request: Request) -> [str] from request {
@@ -48,6 +59,7 @@ pub fn Request.roots(request: Request) -> [str] from request {
         .Compare(q) => q.roots,
         .Explain(q) => q.roots,
         .PolicyCheck(q) => q.roots,
+        .PolicyAssess(q) => q.roots,
     }
 }
 
@@ -58,6 +70,12 @@ priv fn validate_request(_: (), request: Request) -> Option<moon_lander.mediator
         .Compare(q) => q.left.trim().is_empty() || q.right.trim().is_empty(),
         .Explain(q) => q.start.trim().is_empty(),
         .PolicyCheck(q) => q.policy.trim().is_empty(),
+        .PolicyAssess(q) => q.policy.trim().is_empty(),
+    }
+    if request is .PolicyAssess(q) && q.min_score is .Some(ms) {
+        if (try okf.Points.parse(ms)).is_err() {
+            return .Some(.{ reason: "Expected min_score to be an exact points value between 0 and 100." })
+        }
     }
     let seen: Set<str> = Set.new()
     for root in roots {
@@ -66,6 +84,7 @@ priv fn validate_request(_: (), request: Request) -> Option<moon_lander.mediator
                 .Compare(_) => "Expected a nonblank workspace and two nonblank labels or IRIs.",
                 .Explain(_) => "Expected a nonblank workspace and a nonblank label or IRI.",
                 .PolicyCheck(_) => "Expected a nonblank workspace and a nonblank policy path.",
+                .PolicyAssess(_) => "Expected a nonblank target path and a nonblank rule pack or policy path.",
             }
             return .Some(.{ reason })
         }
@@ -90,6 +109,7 @@ pub fn dispatch(request: Request) -> Reply needs { std.sys.Fs } fails { Problem 
                 Reply.Explained(explain(graph, q.start)?)
             },
             .PolicyCheck(q) => Reply.PolicyChecked(check_policy(q.roots, q.policy)?),
+            .PolicyAssess(q) => Reply.PolicyAssessed(assess_policy(q.roots, q.policy, q.strict, q.min_score)?),
         }
     } catch {
         moon_lander.mediator.Rejected { reason } => fail Problem { code: .InvalidRequest, message: reason },

@@ -127,6 +127,21 @@ summary {cursor:pointer;font-weight:550}
 #report aside {max-height:none}
 #report aside code {display:block;color:var(--fg);margin-top:5px}
 #diagnostics pre {margin:7px 0}
+#scorecards {padding:16px 22px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
+.gateBanner {display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--selection);padding:10px 14px;border-radius:8px}
+.gateBanner p {font-size:12px;color:var(--muted)}
+.gradeA {--accent:var(--brand)}
+.gradeB {--accent:var(--blue)}
+.gradeC {--accent:var(--warning)}
+.gradeLow {--accent:var(--error)}
+:is(.gradeA,.gradeB,.gradeC,.gradeLow) {--tint:color-mix(in srgb,var(--accent) 13%,var(--card))}
+.scoreGroup h3 {font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:8px}
+.scoreRow {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.scoreMeta {min-width:0;display:flex;flex-direction:column;gap:4px}
+.scoreMeta strong {font-size:13px;overflow-wrap:anywhere}
+.scoreMeta small {font-size:12px;color:var(--muted)}
+.partChips {display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.partChips code {background:var(--selection);padding:2px 7px;border-radius:5px;font-size:11px;color:var(--fg)}
 @container stage (max-width:825px){
   #result,#report {grid-template-columns:100%;flex:none;min-height:0}
   .findings {overflow:visible}

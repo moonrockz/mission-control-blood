@@ -51,6 +51,9 @@ def replay(page):
     if isinstance(shown, dict) and "findings" in shown:
         assert args[1:3] == ["policy", "check"] and args[-2:] == [shown["policy"], "--json"]
         expected = int(any(f["severity"] == "Error" for f in shown["findings"]))
+    elif isinstance(shown, dict) and "report" in shown:
+        assert args[1:3] == ["policy", "assess"] and args[-2:] == [shown["policy"], "--json"]
+        expected = int(shown["report"]["exit_code"])
     assert result.returncode == expected and not result.stderr, result
     assert shown == json.loads(result.stdout)
     return shown
@@ -412,6 +415,25 @@ review if { true }
             assert len(replay(page)["findings"]) == 10
 
 
+def assessments(page):
+    page.locator("#tools").click()
+    page.get_by_role("button", name="Open Assess & score").click()
+    expect(page.locator("#workbench h1")).to_have_text("Assessment explorer")
+    expect(page.locator("#projectName")).to_have_text("OpenSpec Change")
+    expect(page.locator("#run")).to_have_text("Assess & score")
+    expect(page.locator("#package")).to_contain_text("fnv1a64:")
+    expect(page.locator("#scorecards")).to_be_visible()
+    expect(page.locator("#scorecards")).to_contain_text("95.54 · A")
+    expect(page.locator("#scorecards")).to_contain_text("97.17 · A")
+    expect(page.locator("#scorecards")).to_contain_text("never grants human approval")
+    expect(page.locator("#findings article")).to_have_count(3)
+    replayed = replay(page)
+    assert replayed["report"]["container_scorecards"][0]["outcome"]["Scored"]["score"] == "95.54"
+    assert replayed["report"]["approval_granted"] is False
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
@@ -419,6 +441,8 @@ if __name__ == "__main__":
             examples(page)
         with session(browser) as page:
             decisions(page)
+        with session(browser) as page:
+            assessments(page)
         with session(browser) as page:
             navigation(page)
         with session(browser) as page:
@@ -428,4 +452,4 @@ if __name__ == "__main__":
         custom(browser)
         custom_policies(browser)
         browser.close()
-    print("Shell, command palette, themes, impact and policy explorers passed in Chrome")
+    print("Shell, command palette, themes, impact, policy and assessment explorers passed in Chrome")

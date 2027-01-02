@@ -19,8 +19,8 @@ priv struct Session {
 priv fn help_text() -> str {
     let text = "Usage: mission_control COMMAND ...\n\n"
     text.push(render_tools(.Text))
-    text.push("\nUse exact labels or full IRIs for impact commands, or a .rego file for policy check.\n")
-    text.push("The aliases compare, explain and check still work.\n\n")
+    text.push("\nUse exact labels or full IRIs for impact commands, a .rego file for policy check, or a YAML rule pack / .rego file for policy assess.\n")
+    text.push("The aliases compare, explain, check and assess still work.\n\n")
     text.push(TOOL_HELP)
     text.push("\n")
     text.push(UI_HELP)
@@ -60,7 +60,37 @@ priv fn prepare_command(handler: Handler, args: [str]) -> Result<Session, moon_l
         roots.push(args[i + 1].clone())
         i += 2
     }
-    let width = match handler { .Compare => 2u64, .Explain => 1u64, .PolicyCheck => 1u64 }
+    let width = match handler { .Compare => 2u64, .Explain => 1u64, .PolicyCheck => 1u64, .PolicyAssess => 1u64 }
+    if handler == .PolicyAssess {
+        if i + 1 > args.len() { return .Err(.Usage(help_text())) }
+        let policy_path = args[i].clone()
+        if roots.contains("--with") || policy_path == "--with" { return .Err(.Usage(help_text())) }
+        if roots.contains("--json") || policy_path == "--json" {
+            return .Err(.Usage("Place --json after the policy path and assessment flags."))
+        }
+        let strict = false
+        let min_score: Option<str> = .None
+        let format: Format = .Text
+        let j = i + 1
+        while j < args.len() {
+            if args[j] == "--strict" {
+                strict = true
+                j += 1
+            } else if args[j] == "--min-score" && j + 1 < args.len() {
+                min_score = .Some(args[j + 1].clone())
+                j += 2
+            } else if args[j] == "--json" && j + 1 == args.len() {
+                format = .Json
+                j += 1
+            } else {
+                return .Err(.Usage(help_text()))
+            }
+        }
+        return .Ok(.{
+            action: .Invoke(Request.PolicyAssess(.{ roots, policy: policy_path, strict, min_score })),
+            format,
+        })
+    }
     let format: Format = if args.len() == i + width { .Text }
         else if args.len() == i + width + 1 && args[i + width] == "--json" { .Json }
         else { return .Err(.Usage(help_text())) }
@@ -70,13 +100,14 @@ priv fn prepare_command(handler: Handler, args: [str]) -> Result<Session, moon_l
         return .Err(.Usage(match handler {
             .Compare => "Place --json after the workspace and both labels or IRIs.",
             .Explain => "Place --json after the term.",
-            .PolicyCheck => "Place --json after the policy path.",
+            .PolicyCheck | .PolicyAssess => "Place --json after the policy path.",
         }))
     }
     let request = match handler {
         .Compare => Request.Compare(.{ roots, left: args[i].clone(), right: args[i + 1].clone() }),
         .Explain => Request.Explain(.{ roots, start: args[i].clone() }),
         .PolicyCheck => Request.PolicyCheck(.{ roots, policy: args[i].clone() }),
+        .PolicyAssess => Request.PolicyAssess(.{ roots, policy: args[i].clone() }),
     }
     .Ok(.{ action: .Invoke(request), format })
 }
@@ -126,6 +157,15 @@ priv fn execute(mut session: Session) -> Result<(), moon_lander.hosting.HostErro
                     match session.format {
                         .Text => render_policy(report),
                         .Json => "${std.json.encode(report)}\n",
+                    }
+                },
+                .PolicyAssessed(result) => {
+                    if !session.tool_call && result.report.exit_code != 0 {
+                        session.exit_code = result.report.exit_code
+                    }
+                    match session.format {
+                        .Text => render_assessment(result),
+                        .Json => "${std.json.encode(result)}\n",
                     }
                 },
             }

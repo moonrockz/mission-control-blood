@@ -55,14 +55,18 @@ test "UI replies and errors match the registered CLI on all bundled selections" 
         for choice in choices {
             for spec in registry() {
                 if spec.ui_action.is_none() { continue }
-                if spec.handler == .PolicyCheck && choice.policies.is_empty() { continue }
-                if spec.handler != .PolicyCheck && !choice.impact { continue }
+                if (spec.handler == .PolicyCheck || spec.handler == .PolicyAssess) && choice.policies.is_empty() { continue }
+                if spec.handler == .PolicyCheck && !choice.policies[0].ends_with(".rego") { continue }
+                if spec.handler != .PolicyCheck && spec.handler != .PolicyAssess && !choice.impact { continue }
                 let payload = match spec.handler {
                     .Compare => std.json.encode(CompareRequest {
                         roots: choice.roots.clone(), left: choice.left.clone(), right: choice.right.clone(),
                     }),
                     .Explain => std.json.encode(ExplainRequest { roots: choice.roots.clone(), start: choice.start.clone() }),
                     .PolicyCheck => std.json.encode(PolicyCheckRequest {
+                        roots: choice.roots.clone(), policy: choice.policies[0].clone(),
+                    }),
+                    .PolicyAssess => std.json.encode(PolicyAssessRequest {
                         roots: choice.roots.clone(), policy: choice.policies[0].clone(),
                     }),
                 }
