@@ -118,6 +118,10 @@ with status 1 and writes a diagnostic to stderr, leaving stdout empty.
 
 ## Roadmaps
 
+Mission Control is the suite’s knowledge, planning and decision layer.
+In Harbor Desk, the definition of a human reply explains why the Premium
+promise and the first reply report depend on different measures.
+
 The [Mission Control product roadmap](https://github.com/moonrockz/mission-control-suite/blob/main/kb/mission-control-roadmap.md)
 follows maintainers across Moonrockz, Morphir and Eleven19. The
 [Blood roadmap](https://github.com/moonrockz/mission-control-suite/blob/main/kb/blood-roadmap.md)
