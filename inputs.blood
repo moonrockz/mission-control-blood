@@ -56,3 +56,72 @@ priv fn load_folder(mut graph: Graph, root: str, dir: str, mode: Inputs) -> bool
     }
     !files.is_empty()
 }
+
+priv fn invalid_statement(source: str, line: u64, detail: str) -> Problem {
+    Problem { code: .InvalidData, message: "$source:$line: $detail" }
+}
+
+priv fn format_rdf_error(source: str, err: rdf.RdfError) -> Problem {
+    let line = err.line() ?? 1u64
+    let detail = match err {
+        .TurtleUnexpectedEnd { expected, .. } if expected == "'.'" => "Missing final period.",
+        _ => err.detail(),
+    }
+    invalid_statement(source, line, detail)
+}
+
+/// Parse a Turtle document via `rdf.blood` and project Mission Control impact statements,
+/// enforcing Mission Control's product rules (IRI subjects/objects for dependencies,
+/// nonempty quoted labels/definitions) outside `pkg/rdf` per ADR-0002.
+priv fn parse(mut graph: Graph, root: str, source: str, text: str) fails { Problem } {
+    let parsed = rdf.parse_turtle_sourced(source, text) catch {
+        err => fail format_rdf_error(source, err)
+    }
+    for stmt in parsed.statements {
+        let predicate = stmt.quad.predicate.as_str()
+        let subject = match stmt.quad.subject {
+            .Iri(iri) => iri.as_str(),
+            .Blank(_) => {
+                if predicate == rdf.MC_DEPENDS_ON {
+                    fail invalid_statement(source, stmt.line, "A dependency must have an IRI subject.")
+                }
+                continue
+            },
+        }
+        let _ = graph.labels.ensure(subject.clone(), subject.clone())
+        let (value, literal, language, object_is_iri) = match stmt.quad.object {
+            .Iri(iri) => (iri.as_str(), false, "", true),
+            .Blank(id) => ("_:${id.as_str()}", false, "", false),
+            .Literal(lit) => (lit.lexical(), true, lit.language() ?? "", false),
+        }
+        if predicate == rdf.RDFS_LABEL || predicate == rdf.SKOS_PREF_LABEL || predicate == rdf.SKOS_DEFINITION {
+            if !literal || value.trim().is_empty() {
+                fail invalid_statement(source, stmt.line, "Expected a nonempty quoted label or definition.")
+            }
+            if predicate != rdf.SKOS_DEFINITION {
+                graph.labels.insert(subject.clone(), value.clone())
+            }
+        } else if predicate == rdf.MC_DEPENDS_ON {
+            if !object_is_iri {
+                fail invalid_statement(source, stmt.line, "A dependency must name a resource.")
+            }
+            let _ = graph.labels.ensure(value.clone(), value.clone())
+            graph.dependents.push_entry(value.clone(), Edge {
+                subject: subject.clone(),
+                root: root.clone(),
+                source: source.clone(),
+                line: stmt.line,
+            })
+        }
+        // Keep other statements available for inspection without creating graph edges.
+        graph.statements.push_entry(subject, Statement {
+            predicate,
+            value,
+            literal,
+            language,
+            root: root.clone(),
+            source: source.clone(),
+            line: stmt.line,
+        })
+    }
+}

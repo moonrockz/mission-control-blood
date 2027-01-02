@@ -29,5 +29,14 @@ Package {
             }
             caps: []
         }
+        Dep {
+            name: "rdf"
+            source: .Git {
+                url: "https://github.com/moonrockz/rdf.blood.git"
+                tag: "v0.1.0"
+                path: "pkg/rdf"
+            }
+            caps: []
+        }
     ]
 }

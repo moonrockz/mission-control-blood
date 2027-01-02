@@ -1,5 +1,17 @@
 namespace mission_control
 
+@derive(std.Json, std.JsonSchema)
+pub struct Statement {
+    pub predicate: str,
+    pub value: str,
+    pub literal: bool,
+    @std.Json(omit_empty: true)
+    pub language: str = "",
+    pub root: str,
+    pub source: str,
+    pub line: u64,
+}
+
 priv struct Edge {
     subject: str,
     root: str,

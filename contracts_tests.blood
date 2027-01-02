@@ -131,9 +131,9 @@ test "typed and CLI failures carry the same category and leave stdout empty" {
         std.sys.Fs.make_dir_all("trial/.mission-control/dictionary")?
         std.sys.write_text("trial/$TERMS", "bad")?
         assert std.json.decode<Problem>(failure(args)?)?.code == .InvalidData
-        std.sys.write_text("trial/$TERMS", "<urn:a> <$LABEL> \"X\" . <urn:b> <$LABEL> \"X\" .")?
+        std.sys.write_text("trial/$TERMS", "<urn:a> <${rdf.RDFS_LABEL}> \"X\" . <urn:b> <${rdf.RDFS_LABEL}> \"X\" .")?
         assert std.json.decode<Problem>(failure(args)?)?.code == .AmbiguousTerm
-        std.sys.write_text("trial/$TERMS", "<urn:a> <$LABEL> \"Y\" .")?
+        std.sys.write_text("trial/$TERMS", "<urn:a> <${rdf.RDFS_LABEL}> \"Y\" .")?
         let .Err(problem) = try dispatch(.Explain(input)) else { assert false; return }
         assert problem.code == .UnknownTerm
         let err = std.json.decode<Problem>(failure(args)?)?
