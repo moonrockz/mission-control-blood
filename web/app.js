@@ -193,11 +193,13 @@ function model(data) {
     edges.set(key, { from, to, side })
   }
   if (compare()) {
+    const sameRoot = data[0].root.iri === data[1].root.iri
     for (const [index, report] of data.entries()) {
       const side = index ? 'b' : 'a'
       const root = add(report.root, 0, side)
+      // A selected term may already have an incoming path from the other root.
+      root.side = sameRoot ? 'both' : side
       root.root = true
-      if (root.side !== side) root.side = 'both'
       root.depth = 0
       for (const effect of report.effects) {
         const path = effect.path

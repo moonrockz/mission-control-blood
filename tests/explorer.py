@@ -64,6 +64,23 @@ def examples(page):
     expect(page.locator(".node")).to_have_count(3)
     expect(page.locator(".wires")).to_be_visible()
     expect(page.locator(".node").last).to_be_in_viewport()
+    report = page.locator(".node").filter(has_text="First reply report")
+    row = page.locator("#rows button").filter(has_text="First reply report")
+    for term, origin in [("Term B", "A"), ("Term A", "B")]:
+        if term == "Term A":
+            page.locator("#swap").click()
+        expect(report.locator("small")).to_have_text(term)
+        report.click()
+        expect(page.locator("#details .badge")).to_have_text(term)
+        expect(page.locator("#details .path b")).to_have_text(origin)
+        expect(page.locator("#details")).to_contain_text("live-chat.ttl:9")
+        page.locator("#list").click()
+        expect(row.locator("span")).to_have_text(term)
+        page.locator("#graph").click()
+    # Two spellings of one IRI really do identify both starting terms.
+    page.locator("#right").fill("https://moonrockz.github.io/examples/harbor-desk#waitReport")
+    page.locator("#run").click()
+    expect(report.locator("small")).to_have_text("Both terms")
     page.locator("#left").fill("Bot")
     page.locator("#right").fill("Human agent")
     page.locator("#run").click()
