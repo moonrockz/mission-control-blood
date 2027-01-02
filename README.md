@@ -19,8 +19,11 @@ to the report, the promise and the decision to continue the bot pilot.
 ## Try it locally
 
 With [mise](https://mise.jdx.dev/) and a native build toolchain installed,
-run the two comparisons from the repository root or
-[open the local UI](#explore-impact-in-the-browser). On macOS or Linux arm64, Blood 0.0.30 requires Apple Clang 17+ or upstream Clang 18+.
+run the two comparisons from the repository root. You can also
+[explore impact](#explore-impact-in-the-browser) or
+[check a policy](#explore-policies-in-the-browser) in the local UI.
+On macOS or Linux arm64, Blood 0.0.30 requires Apple Clang 17+ or
+upstream Clang 18+.
 
 ```sh
 mise x github:anomalyco/blood@0.0.30 -- blood run -- impact compare examples/harbor-desk 'First reply time' 'First human reply time'
@@ -79,8 +82,9 @@ frontend build or external web assets.
 3. Choose **Copy CLI** to repeat the query in a POSIX shell from the repository
    root. **View JSON** shows the same structured result.
 4. Switch from **Harbor Desk** to **Moonrockz** or **Morphir** to trace
-   dependencies across two folders. **Tool registry** lists both operations,
-   their validation rules, permissions and schemas.
+   dependencies across two folders. **Tool registry** lists all three operations
+   with their validation rules, permissions and schemas. Choose **Policies**
+   to check the bundled decisions.
 
 To use your own data, select the folders when starting the UI. Enter
 exact labels or full IRIs from those folders. For example, to start
@@ -92,9 +96,10 @@ with the consumer first, run
 
 Choose **Explain dependencies** and enter `Review the host upgrade`.
 The [Blood server](web.blood) binds to `127.0.0.1` on an available port.
-It accepts only the complete, ordered selection from launch, or the three
-bundled selections when launched without arguments. Start a new session
-to change that scope. Each query rereads the files with your local permissions.
+It accepts only the complete, ordered folder selection and policy files
+chosen at launch. With no arguments you get three impact examples and a
+separate Decisions policy example. Start a new session to change that scope.
+Each query rereads the files with your local permissions.
 Use a trusted checkout and trusted inputs.
 
 ## Follow the evidence
@@ -199,6 +204,43 @@ without. `policy check` (or its alias `check`) prints the findings, captures any
 reported (status 0 when only `warning`/`info` findings or no findings appear).
 Pass `--with ROOT` before the policy path to evaluate multiple folders together.
 
+## Explore policies in the browser
+
+Start [the local UI](#explore-impact-in-the-browser) and choose **Policies**
+or **Tool registry → Open Check policy**. To open the Decisions example
+directly, run this from the repository root with the release binary.
+
+```sh
+./mission_control ui examples/decisions/kb --policy examples/decisions/decisions.rego
+```
+
+![Policy explorer showing the missing owner, the decision file, the suggested fix and the rule that ran](docs/assets/policy-explorer.png)
+
+1. Open the URL printed in the terminal. The first check runs automatically.
+   Of the two decisions, only [0001-missing-owner.md](examples/decisions/kb/0001-missing-owner.md)
+   triggers `decision-needs-owner`. The finding includes the rule's hint.
+2. Select **Error**, **Warning** or **Info** to narrow the list. **View JSON**
+   and **Copy CLI** always cover the full check. The copied command exits
+   with status 1 for this example because the policy found an error.
+3. To try a repair, copy the example folder and start a session pointing
+   at the copy. Add `owner: Core` to the decision's YAML frontmatter in your
+   editor, save and choose **Check policy** again. The finding clears.
+   The explorer only reads files.
+
+For your own knowledge base, put all folders first and repeat `--policy`
+for each trusted file. For example, if you keep decisions and design notes
+in separate folders, you could run
+
+```sh
+./mission_control ui kb/decisions --with kb/designs --policy rules/owners.rego --policy rules/status.rego
+```
+
+Use the policy selector to run one file at a time. The folder button lists
+the ordered roots and available files. A session launched with custom
+folders and no `--policy` offers instructions for starting a policy session.
+Findings and diagnostics come from the policy. Locations can be copied as
+text. Missing files or invalid rules clear the report and show the error.
+
 ## Discover and call tools
 
 Use `impact compare` to look downstream, `impact explain` to look upstream and
@@ -218,8 +260,8 @@ Each entry includes a stable ID, contract version, CLI path, alias and
 access scope. The JSON description adds input, output and error schemas
 generated from Blood types. Read `validation` for rules such as selecting
 at least one root. All operations are read-only and local to this process.
-Browser-accessible operations name their action in `ui_action`; CLI-only
-operations such as `policy.check` set `ui_action` to `null`.
+Each operation names its browser action in `ui_action`. For example,
+`policy.check` opens **Check policy** with the selected folders and policy file.
 
 Call a tool by ID to get the same structured JSON as the corresponding
 command with `--json`. The first root is the main folder and
@@ -255,7 +297,7 @@ The handler [compares dependents](impact.blood),
 [checks Rego policy rules](policy.blood). The CLI chooses [text](render.blood)
 or JSON. The [CLI output hook](main.blood) writes the result when
 Moon-Lander reports that the command completed. The browser returns
-typed impact results as JSON through its own HTTP adapter.
+typed impact results and policy reports as JSON through its own HTTP adapter.
 
 The [0.15.0 upgrade checks](kb/evidence/moon-lander-0.15.0.md) compare
 the release CLI with the previous build and replay browser queries.
@@ -275,9 +317,9 @@ starts with a question about our own dependency. If we update
 
 The [first implementation](kb/evidence/selected-folders.md) compares
 selected folders. The [command checks](kb/evidence/command-contracts.md)
-record the original CLI coverage. The [explorer checks](kb/evidence/impact-explorer.md)
-cover both interfaces. Reading plans and inspecting saved check results
-offline remain proposed work.
+record the original CLI coverage. The [impact](kb/evidence/impact-explorer.md)
+and [policy](kb/evidence/policy-explorer.md) explorer checks cover both interfaces.
+Reading plans and inspecting saved check results offline remain proposed work.
 The suite keeps both plans and their shared milestones together. This repository owns the [implementation evidence](kb/evidence/harbor-desk.md).
 
 ## Continuous integration
@@ -308,7 +350,7 @@ measures reach the pilot review and that only the human agent reaches the
 Premium promise. It also lists the registered tools, inspects the explanation
 schema and checks a source line returned by `tool call impact.explain`.
 
-The [browser test](tests/explorer.py) launches the local server, runs both
+The [browser test](tests/explorer.py) launches the local server, runs all three
 tools in headless Chrome and replays the copied commands. To run it locally
 with Google Chrome, [uv](https://docs.astral.sh/uv/) and the release binary
 above, use
