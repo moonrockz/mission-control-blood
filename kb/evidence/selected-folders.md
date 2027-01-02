@@ -48,3 +48,20 @@ The CLI ran under macOS `sandbox-exec` with network access and file
 writes denied. Digests of the original examples and suite inputs matched
 before and after the run. This records local observations. The milestone
 owner decides whether they satisfy the product goal.
+
+## Command coverage at this revision
+
+The Mission Control Suite requirements `command-1` through `command-4`
+apply to both operations. Source inspection and the CLI exercises above
+show **partial coverage** at `101e88b`.
+
+| Operation | CLI observation | Tool registry | UI action |
+| --- | --- | --- | --- |
+| Compare impact | `compare` returned both paths and identified the shared review. | Missing | Missing |
+| Explain dependencies | `explain` traced the review to the host definition and source. | Missing | Missing |
+
+The [dispatcher](../../main.blood#L30-L94) accepts typed queries, but
+the request includes a display format and the handler returns a string.
+The CLI help lists both commands. Neither has a versioned contract and
+registered handler that a UI can discover and invoke. The read-only CLI
+run leaves permission and result parity across interfaces unverified.
