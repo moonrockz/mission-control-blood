@@ -23,10 +23,10 @@ priv fn explain(graph: Graph, query: str) -> Vec<Entry> fails { Problem } {
         let entry = Entry { term: term(graph, iri) }
         if graph.statements.get_view(iri) is .Some(facts) {
             for fact in facts {
-                if fact.predicate == DEPENDS {
+                if fact.predicate == rdf.MC_DEPENDS_ON {
                     entry.dependencies.push(fact.clone())
                     if seen.insert(fact.value.clone()) { pending.push(fact.value.clone()) }
-                } else if fact.predicate == DEFINITION {
+                } else if fact.predicate == rdf.SKOS_DEFINITION {
                     entry.definitions.push(fact.clone())
                 } else {
                     entry.annotations.push(fact.clone())

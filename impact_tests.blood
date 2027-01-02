@@ -120,8 +120,8 @@ test "only command arguments select the output format" {
         std.sys.Env.Test.set("MISSION_CONTROL_JSON", "true")
         std.sys.Fs.make_dir_all("desk/.mission-control/dictionary")?
         std.sys.Fs.make_dir_all("desk/.mission-control/impact")?
-        std.sys.write_text("desk/$TERMS", "<urn:a> <$LABEL> \"A\" .\n<urn:b> <$LABEL> \"B\" .")?
-        std.sys.write_text("desk/$CHAT", "<urn:c> <$DEPENDS> <urn:a> .")?
+        std.sys.write_text("desk/$TERMS", "<urn:a> <${rdf.RDFS_LABEL}> \"A\" .\n<urn:b> <${rdf.RDFS_LABEL}> \"B\" .")?
+        std.sys.write_text("desk/$CHAT", "<urn:c> <${rdf.MC_DEPENDS_ON}> <urn:a> .")?
         for arg in ["compare", "desk", "A", "B"] { std.sys.Env.Test.push_arg(arg) }
         assert main() == 0
         assert std.sys.Stdio.Capture.stdout_text()?.contains(" -> urn:c")
@@ -139,15 +139,15 @@ test "an unknown term reaches the handler and remains a lookup failure" {
 
 test "a truncated dependency names the source and line" {
     let graph = Graph {}
-    let problem = try parse(mut graph, "", "bad.ttl", "# incomplete\n<urn:a> <$DEPENDS> <urn:b>")
+    let problem = try parse(mut graph, "", "bad.ttl", "# incomplete\n<urn:a> <${rdf.MC_DEPENDS_ON}> <urn:b>")
     let .Err(error) = problem else { assert false; return }
     assert error.message == "bad.ttl:2: Missing final period."
 }
 
 test "a literal or an unbound prefix cannot become an edge" {
     let graph = Graph {}
-    assert (try parse(mut graph, "", "bad.ttl", "<urn:a> <$DEPENDS> \"Bot\" .")).is_err()
-    assert (try parse(mut graph, "", "bad.ttl", "<urn:a> <$DEPENDS> typo:Bot .")).is_err()
+    assert (try parse(mut graph, "", "bad.ttl", "<urn:a> <${rdf.MC_DEPENDS_ON}> \"Bot\" .")).is_err()
+    assert (try parse(mut graph, "", "bad.ttl", "<urn:a> <${rdf.MC_DEPENDS_ON}> typo:Bot .")).is_err()
 }
 
 test "the predicate IRI controls traversal across files, including cycles and duplicate links" {
@@ -162,18 +162,26 @@ test "the predicate IRI controls traversal across files, including cycles and du
 
 test "the same label never merges two IRIs" {
     let graph = Graph {}
-    parse(mut graph, "", "terms.ttl", "<urn:a> <$LABEL> \"Café #1\" .\n<urn:b> <$LABEL> \"Café #1\" .")?
+    parse(mut graph, "", "terms.ttl", "<urn:a> <${rdf.RDFS_LABEL}> \"Café #1\" .\n<urn:b> <${rdf.RDFS_LABEL}> \"Café #1\" .")?
     assert (try resolve(graph, "Café #1")).is_err()
     assert resolve(graph, "urn:b")?.label == "Café #1"
 }
 
 test "a shorter explanation wins even when its dependency was declared last" {
     let graph = Graph {}
-    parse(mut graph, "", "plan.ttl", "<urn:b> <$DEPENDS> <urn:a> .\n<urn:c> <$DEPENDS> <urn:b> .\n<urn:c> <$DEPENDS> <urn:a> .")?
+    parse(mut graph, "", "plan.ttl", "<urn:b> <${rdf.MC_DEPENDS_ON}> <urn:a> .\n<urn:c> <${rdf.MC_DEPENDS_ON}> <urn:b> .\n<urn:c> <${rdf.MC_DEPENDS_ON}> <urn:a> .")?
     let reports = compare(graph, "urn:a", "urn:b")?
     let direct = reports[0].effects[1]
     assert target(direct) == "urn:c"
     assert direct.path.len() == 1
     assert direct.path[0].line == 3
     assert direct.shared
+}
+
+test "Turtle 1.1 escapes and blank-node annotations work while blank-node dependencies stay rejected" {
+    let graph = Graph {}
+    parse(mut graph, "", "rich.ttl", "@prefix ex: <urn:ex:> .\nex:term <${rdf.RDFS_LABEL}> \"Quoted \\\"label\\\"\"@en ;\n    <urn:rel> [ <urn:note> \"nested\" ] .\n")?
+    assert resolve(graph, "Quoted \"label\"")?.iri == "urn:ex:term"
+    assert (try parse(mut graph, "", "bad.ttl", "_:b1 <${rdf.MC_DEPENDS_ON}> <urn:ex:term> .")).is_err()
+    assert (try parse(mut graph, "", "bad.ttl", "<urn:ex:term> <${rdf.MC_DEPENDS_ON}> _:b1 .")).is_err()
 }
