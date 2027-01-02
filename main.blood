@@ -1,97 +1,127 @@
 namespace mission_control
 
-priv const HELP: str = "Usage: mission_control compare WORKSPACE LEFT RIGHT [--json]\n\nChoose exact labels or full IRIs. Each arrow leads to a dependent.\nExample: mission_control compare examples/harbor-desk Bot 'Human agent'\n"
+priv const HELP: str = "Usage: mission_control compare ROOT [--with ROOT]... LEFT RIGHT [--json]\n       mission_control explain ROOT [--with ROOT]... TERM [--json]\n\nUse exact labels or full IRIs. Compare follows dependents. Explain follows prerequisites to their definitions.\nExample: mission_control compare examples/harbor-desk Bot 'Human agent'\n"
 
-priv fn load_workspace(root: str) -> Graph needs { std.sys.Fs } fails { Problem } {
-    let graph = Graph {}
-    for folder in ["dictionary", "impact"] {
-        let dir = ".mission-control/$folder"
-        let path = std.path.join(root, dir)
-        let entries = std.sys.Fs.list(path) catch {
-            std.sys.IoError { .. } => fail Problem { message: "Cannot list $path." }
-        }
-        let files: Vec<str> = Vec.new()
-        for entry in entries {
-            if entry.kind == .File && entry.name.ends_with(".ttl") { files.push(entry.name.clone()) }
-        }
-        if files.is_empty() { fail Problem { message: "No .ttl files in $path." } }
-        files.sort()
-        for file in files {
-            let source = "$dir/$file"
-            let full = std.path.join(root, source)
-            let text = std.sys.Fs.read_text(full) catch {
-                std.sys.IoError { .. } => fail Problem { message: "Cannot read $full." },
-                std.Malformed { .. } => fail Problem { message: "Invalid UTF-8 in $full." },
-            }
-            parse(mut graph, source, text)?
-        }
-    }
-    graph
-}
-
-priv fn render(reports: Vec<Report>) -> str {
+priv fn render(reports: Vec<Report>, multi: bool) -> str {
     let out = "Each arrow points to a dependent. [shared] means both starting points reach it.\n"
     for report in reports {
-        out.push("\n${report.root.label}\n")
+        out.push("\n${report.root.label}")
+        if multi { out.push("  <${report.root.iri}>") }
+        out.push("\n")
         if report.effects.is_empty() { out.push("  No declared dependents.\n") }
         for effect in report.effects {
             out.push("  ")
             for step in effect.path { out.push(" -> ${step.subject.label}") }
             if effect.shared { out.push("  [shared]") }
             out.push("\n")
+            // Every prefix is itself a result. Cite the final edge once per row.
+            let step = effect.path[effect.path.len() - 1]
+            if multi {
+                out.push("     [${step.root}/${step.source}:${step.line}]\n")
+            }
         }
     }
     out
 }
 
-priv struct Compare { left: str, right: str }
+@derive(Copy)
+priv enum Format { Text, Json }
 
-priv fn validate_compare(root: str, request: Compare) -> Option<moon_lander.mediator.Rejected> {
-    if root.trim().is_empty() || request.left.trim().is_empty() || request.right.trim().is_empty() {
-        return .Some(moon_lander.mediator.Rejected { reason: "Expected a nonblank workspace and two nonblank labels or IRIs." })
+priv enum Query {
+    Compare { left: str, right: str },
+    Explain { start: str },
+}
+
+priv struct Request {
+    query: Query,
+    format: Format,
+}
+
+priv struct Session {
+    roots: Vec<str>,
+    request: Request,
+    output: str = "",
+}
+
+priv fn validate(roots: Vec<str>, request: Request) -> Option<moon_lander.mediator.Rejected> {
+    let operands = roots.clone()
+    match request.query {
+        .Compare { left, right } => { operands.push(left.clone()); operands.push(right.clone()) },
+        .Explain { start } => operands.push(start.clone()),
     }
-    if root == "--json" || request.left == "--json" || request.right == "--json" {
-        return .Some(moon_lander.mediator.Rejected { reason: "Place --json after the workspace and both labels or IRIs." })
+    for operand in operands {
+        if operand.trim().is_empty() {
+            let message = match request.query {
+                .Compare { .. } => "Expected a nonblank workspace and two nonblank labels or IRIs.",
+                .Explain { .. } => "Expected a nonblank workspace and a nonblank label or IRI.",
+            }
+            return .Some(.{ reason: message })
+        }
+        if operand == "--json" {
+            if request.query is .Explain { .. } {
+                return .Some(.{ reason: "Place --json after the term." })
+            }
+            return .Some(.{ reason: "Place --json after the workspace and both labels or IRIs." })
+        }
+        if operand == "--with" { return .Some(.{ reason: HELP }) }
     }
     .None
 }
 
-priv fn dispatch(root: str, request: Compare) -> Vec<Report> needs { std.sys.Fs } fails { moon_lander.mediator.Rejected, Problem } {
-    let policy: moon_lander.mediator.Middleware<str, Compare, Vec<Report>> = .{ before: .Some(validate_compare) }
-    moon_lander.mediator.send(root, request, [policy]) { workspace, query =>
-        let graph = load_workspace(workspace)?
-        compare(graph, query.left, query.right)?
+priv fn dispatch(roots: Vec<str>, request: Request) -> str needs { std.sys.Fs } fails { moon_lander.mediator.Rejected, Problem } {
+    let policy: moon_lander.mediator.Middleware<Vec<str>, Request, str> = .{ before: .Some(validate) }
+    moon_lander.mediator.send(roots, request, [policy]) { inputs, req =>
+        match req.query {
+            .Compare { left, right } => {
+                let multi = inputs.len() > 1
+                let graph = load_graph(inputs, if multi { .Selection } else { .Workspace })?
+                let reports = compare(graph, left, right)?
+                match req.format {
+                    .Json => "${std.json.encode(reports)}\n",
+                    .Text => render(reports, multi),
+                }
+            },
+            .Explain { start } => {
+                let graph = load_graph(inputs, .Selection)?
+                let entries = explain(graph, start)?
+                match req.format {
+                    .Json => "${std.json.encode(entries)}\n",
+                    .Text => render_entries(graph, entries),
+                }
+            },
+        }
     }?
 }
 
-@derive(Copy)
-priv enum Format { Text, Json }
-
-priv struct Session {
-    workspace: str,
-    request: Compare,
-    format: Format,
-    output: str = "",
-}
-
 priv fn prepare(args: [str]) -> Result<Session, moon_lander.hosting.HostError> {
-    let json = args.len() == 5 && args[4] == "--json"
-    if (args.len() != 4 && !json) || args[0] != "compare" { return .Err(.Usage(HELP)) }
-    .Ok(Session {
-        workspace: args[1].clone(),
-        request: Compare { left: args[2].clone(), right: args[3].clone() },
-        format: if json { .Json } else { .Text },
-    })
+    if args.len() < 3 { return .Err(.Usage(HELP)) }
+    let roots: Vec<str> = [args[1].clone()]
+    let i = 2u64
+    while i + 1 < args.len() && args[i] == "--with" {
+        if roots.contains(args[i + 1]) { return .Err(.Usage("Repeated input root '${args[i + 1]}'.")) }
+        roots.push(args[i + 1].clone())
+        i += 2
+    }
+    let width = match args[0] {
+        "compare" => 2u64,
+        "explain" => 1u64,
+        _ => return .Err(.Usage(HELP)),
+    }
+    let format: Format = if args.len() == i + width { .Text }
+        else if args.len() == i + width + 1 && args[i + width] == "--json" { .Json }
+        else { return .Err(.Usage(HELP)) }
+    let query = if args[0] == "compare" {
+        Query.Compare { left: args[i].clone(), right: args[i + 1].clone() }
+    } else {
+        Query.Explain { start: args[i].clone() }
+    }
+    .Ok(Session { roots, request: Request { query, format } })
 }
 
 priv fn execute(mut session: Session) -> Result<(), moon_lander.hosting.HostError> needs { std.sys.Fs } {
-    let reports = dispatch(session.workspace, session.request) catch {
+    session.output = dispatch(session.roots, session.request) catch {
         moon_lander.mediator.Rejected { reason } => return .Err(.Usage(reason)),
         Problem { message } => return .Err(.Application(message)),
-    }
-    session.output = match session.format {
-        .Json => "${std.json.encode(reports)}\n",
-        .Text => render(reports),
     }
     .Ok(())
 }

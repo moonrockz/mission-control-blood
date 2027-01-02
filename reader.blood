@@ -1,9 +1,24 @@
 namespace mission_control
 
-// Only these expanded predicates contribute labels or edges. Prefixes are local to each file.
+// Interpret only known expanded predicates. Prefixes are local to each file.
 priv const DEPENDS: str = "https://moonrockz.github.io/mission-control#depends-on"
 priv const LABEL: str = "http://www.w3.org/2000/01/rdf-schema#label"
 priv const PREFERRED: str = "http://www.w3.org/2004/02/skos/core#prefLabel"
+
+priv const DEFINITION: str = "http://www.w3.org/2004/02/skos/core#definition"
+priv const RDF_TYPE: str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+
+@derive(std.Json)
+priv struct Statement {
+    predicate: str,
+    value: str,
+    literal: bool,
+    @std.Json(omit_empty: true)
+    language: str = "",
+    root: str,
+    source: str,
+    line: u64,
+}
 
 priv struct Token { text: str, line: u64 }
 
@@ -79,24 +94,26 @@ priv fn expand(source: str, prefixes: Map<str, str>, token: Token) -> str fails 
     "$base${parts.after}"
 }
 
-priv fn record(mut graph: Graph, source: str, subject: str, predicate: str, token: Token, prefixes: Map<str, str>) fails { Problem } {
-    let literal = token.text.starts_with("\"")
-    if predicate == LABEL || predicate == PREFERRED {
-        if !literal || token.text.len() == 2 { fail invalid(source, token.line, "Expected a nonempty quoted label.") }
-        graph.labels.insert(subject.clone(), token.text[1..token.text.len() - 1].clone())
-    } else if predicate == DEPENDS {
-        if literal { fail invalid(source, token.line, "A dependency must name a resource.") }
-        let id = expand(source, prefixes, token)?
-        let _ = graph.labels.ensure(id.clone(), id.clone())
-        graph.dependents.push_entry(id, Edge { subject: subject.clone(), source: source.clone(), line: token.line })
-    } else if !literal {
-        let _ = expand(source, prefixes, token)?
+priv fn record(mut graph: Graph, subject: str, move fact: Statement) fails { Problem } {
+    if fact.predicate == LABEL || fact.predicate == PREFERRED || fact.predicate == DEFINITION {
+        if !fact.literal || fact.value.trim().is_empty() {
+            fail invalid(fact.source, fact.line, "Expected a nonempty quoted label or definition.")
+        }
+        if fact.predicate != DEFINITION { graph.labels.insert(subject.clone(), fact.value.clone()) }
+    } else if fact.predicate == DEPENDS {
+        if fact.literal { fail invalid(fact.source, fact.line, "A dependency must name a resource.") }
+        let _ = graph.labels.ensure(fact.value.clone(), fact.value.clone())
+        graph.dependents.push_entry(fact.value.clone(), Edge {
+            subject: subject.clone(), root: fact.root.clone(), source: fact.source.clone(), line: fact.line,
+        })
     }
+    // Keep other statements available for inspection without creating graph edges.
+    graph.statements.push_entry(subject.clone(), move fact)
 }
 
 /// Read the flat Turtle statements used in the example. Consume a complete statement
 /// before moving to a new subject, so truncated declarations never yield a report.
-priv fn parse(mut graph: Graph, source: str, text: str) fails { Problem } {
+priv fn parse(mut graph: Graph, root: str, source: str, text: str) fails { Problem } {
     let words = tokens(source, text)?
     let prefixes: Map<str, str> = Map.new()
     let i = 0u64
@@ -121,20 +138,27 @@ priv fn parse(mut graph: Graph, source: str, text: str) fails { Problem } {
         loop {
             if predicate.is_empty() {
                 if i >= words.len() { fail invalid(source, line, "Missing predicate.") }
-                predicate = if words[i].text == "a" { "a" } else { expand(source, prefixes, words[i])? }
+                predicate = if words[i].text == "a" { RDF_TYPE } else { expand(source, prefixes, words[i])? }
                 i += 1
             }
             if i >= words.len() { fail invalid(source, line, "Missing object.") }
-            record(mut graph, source, subject, predicate, words[i], prefixes)?
-            let literal = words[i].text.starts_with("\"")
+            let object = words[i]
+            let literal = object.text.starts_with("\"")
+            let value = if literal { object.text[1..object.text.len() - 1].clone() } else { expand(source, prefixes, object)? }
             i += 1
+            let language = ""
             if literal && i < words.len() && words[i].text.starts_with("@") {
                 let tag = words[i].text
                 if tag.len() < 2 || !simple_name(tag[1..tag.len()]) {
                     fail invalid(source, words[i].line, "Invalid language tag.")
                 }
+                language = tag[1..tag.len()].clone()
                 i += 1
             }
+            record(mut graph, subject, Statement {
+                predicate: predicate.clone(), value, literal, language,
+                root: root.clone(), source: source.clone(), line: object.line,
+            })?
             if i >= words.len() { fail invalid(source, line, "Missing final period.") }
             let sep = words[i].text
             i += 1

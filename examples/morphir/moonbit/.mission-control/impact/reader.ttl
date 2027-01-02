@@ -1,0 +1,10 @@
+@prefix ir: <https://moonrockz.github.io/examples/morphir#> .
+@prefix mc: <https://moonrockz.github.io/mission-control#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ir:dispatch rdfs:label "Read formatVersion and select a decoder" ;
+    mc:depends-on ir:version .
+ir:decode rdfs:label "Decode a V4 JSON value" ;
+    mc:depends-on ir:v4 .
+ir:read rdfs:label "Read a versioned V4 file in MoonBit" ;
+    mc:depends-on ir:dispatch, ir:decode .

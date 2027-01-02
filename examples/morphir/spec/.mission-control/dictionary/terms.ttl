@@ -1,0 +1,7 @@
+@prefix ir: <https://moonrockz.github.io/examples/morphir#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+ir:version skos:prefLabel "IR format version" ;
+    skos:definition "The formatVersion field identifies the release of the serialized IR." .
+ir:v4 skos:prefLabel "V4 JSON profile" ;
+    skos:definition "The JSON representation of the version 4 semantic IR model." .

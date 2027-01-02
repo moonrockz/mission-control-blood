@@ -4,12 +4,14 @@ priv struct Problem { message: str }
 
 priv struct Edge {
     subject: str,
+    root: str,
     source: str,
     line: u64,
 }
 
 priv struct Graph {
     labels: Map<str, str> = Map.new(),
+    statements: Map<str, Vec<Statement>> = Map.new(),
     dependents: Map<str, Vec<Edge>> = Map.new(),
 }
 
@@ -19,6 +21,8 @@ priv struct Term { iri: str, label: str }
 @derive(std.Json)
 priv struct Step {
     subject: Term,
+    @std.Json(omit_empty: true)
+    root: str = "",
     source: str,
     line: u64,
 }
@@ -69,7 +73,7 @@ priv fn trace(graph: Graph, move root: Term) -> Report {
             for edge in edges {
                 if seen.insert(edge.subject.clone()) {
                     let path = prefix.clone()
-                    path.push(Step { subject: term(graph, edge.subject), source: edge.source.clone(), line: edge.line })
+                    path.push(Step { subject: term(graph, edge.subject), root: edge.root.clone(), source: edge.source.clone(), line: edge.line })
                     report.effects.push(Effect { path })
                 }
             }

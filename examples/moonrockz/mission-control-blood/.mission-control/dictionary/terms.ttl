@@ -1,0 +1,8 @@
+@prefix local: <https://moonrockz.github.io/mission-control-blood#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+local:diagnostic skos:prefLabel "Diagnostic check" ;
+    skos:definition "A rejected comparison exits with status 1, explains the failure on stderr and leaves stdout empty." .
+local:json skos:prefLabel "JSON output check" ;
+    skos:definition "A completed comparison writes both reports as a single JSON array." .
+local:upgrade skos:prefLabel "Review the host upgrade" .
